@@ -68,13 +68,19 @@ Geplante Modulstruktur:
 2. ✅ Encoder und Taster mit Gesten-Erkennung
 3. ✅ Lautstärke- und Medientasten per USB-HID an Windows (mit Beschleunigung)
 4. ✅ UI: Display + LVGL, Aktions-Overlay, Bildschirmschoner (drei rotierende Ringe), 5-s-Inaktivitäts-Timer
-5. LED-Ring-Rückmeldung
+5. ✅ LED-Ring: wandernde LED beim Drehen, Aufblitzen bei Stumm (rot) / Play / Weiter, im Bildschirmschoner gedimmt statisch
+6. ✅ Touch + Modi: Wischen links/rechts wechselt Modus, Tippen weckt. Modi (Farbe für Display + LEDs, in `include/mode.h`):
+   - **Volume** (grün): Lauter/Leiser, Klick = Stumm
+   - **Scrollen** (lila): Mausrad, Klick = Stumm
+   - **Zoom** (orange): Strg + Ziffernblock-Plus/-Minus, Klick = Strg+0.
+     Strg + Mausrad funktionierte unter Windows nicht (kam nur als Scrollen an, auch mit Pausen).
+   - Doppelklick/Langdruck überall Play/Pause bzw. Weiter
+   - Eingebaute LVGL-Schrift hat keine Umlaute → Anzeigenamen ohne Umlaute
 
 ## Später
 
 - GIF-Wiedergabe im Bildschirmschoner (LVGL `lv_gif` oder Bibliothek *AnimatedGIF*, 240×240, Motiv mittig)
 - GIFs per Drag & Drop: Pad erscheint als USB-Laufwerk (USB Mass Storage)
-- Modi per Wischgeste: Lautstärke → Scrollen → Zoom → …
 - Makro-Seite mit Touch-Buttons (z. B. Mikrofon stumm, Screenshot, PC sperren)
 - Dimmen / Bildschirm aus nach längerer Inaktivität
 - macOS-Unterstützung (Medientasten funktionieren bereits; Makro-Tastenkombis Strg → Cmd)
@@ -85,5 +91,5 @@ Geplante Modulstruktur:
 - Claude kompiliert (`pio run`) und behebt Build-Fehler; Flashen und Testen am Gerät macht der Nutzer.
 - Vor dem Flashen den seriellen Monitor schließen (Port nur einmal belegbar).
 - Falls das Board beim Flashen nicht erkannt wird: BOOT gedrückt halten und USB einstecken bzw. RESET drücken.
-- Jeden funktionierenden Stand per Git sichern (Git ist auf dem PC noch nicht installiert).
+- Jeden funktionierenden Stand per Git sichern (Repo: github.com/hschoofs/Makropad).
 - Serieller Monitor: Systeminfos erscheinen beim Verbinden und auf Eingabe von `i`.

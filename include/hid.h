@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-// USB-Mediensteuerung (HID Consumer Control)
+// USB-HID: Mediensteuerung + Maus (Mausrad) + Tastatur
 namespace hid {
 
 void begin();
@@ -14,5 +14,12 @@ void volume(int steps);
 void mute();
 void playPause();
 void nextTrack();
+
+// steps > 0: runter scrollen, steps < 0: hoch (je Schritt eine Mausrad-Rastung)
+void scroll(int steps);
+// steps > 0: hineinzoomen (Strg + Ziffernblock-Plus), steps < 0: herauszoomen (Strg + Ziffernblock-Minus)
+void zoom(int steps);
+// Zoom zuruecksetzen (Strg + 0)
+void zoomReset();
 
 }  // namespace hid

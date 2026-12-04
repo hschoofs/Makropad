@@ -10,9 +10,17 @@ namespace {
 // ---------- Farben ----------
 const lv_color_t COLOR_BG = lv_color_black();
 const lv_color_t COLOR_TRACK = lv_color_hex(0x262626);
-const lv_color_t COLOR_ACCENT = lv_color_hex(0x00C2D1);
+const lv_color_t COLOR_DOT_OFF = lv_color_hex(0x404040);
 const lv_color_t COLOR_MUTE = lv_color_hex(0xE5484D);
 const lv_color_t COLOR_TEXT = lv_color_hex(0xEDEDED);
+
+// ---------- Modus ----------
+Mode currentMode = Mode::Volume;
+lv_obj_t *dots[MODE_COUNT];
+
+lv_color_t modeColor() {
+  return lv_color_hex(modeInfo(currentMode).color);
+}
 
 // ---------- Overlay ----------
 constexpr int RING_SIZE = 232;
@@ -78,7 +86,7 @@ void buildOverlay(lv_obj_t *screen) {
 
   // Grauer Ring als Spur, darauf die bewegliche Markierung
   createArc(overlay, RING_SIZE, 6, COLOR_TRACK, 360);
-  mark = createArc(overlay, RING_SIZE, 10, COLOR_ACCENT, MARK_LENGTH);
+  mark = createArc(overlay, RING_SIZE, 10, modeColor(), MARK_LENGTH);
   lv_arc_set_rotation(mark, markRotation);
 
   icon = lv_label_create(overlay);
@@ -90,6 +98,26 @@ void buildOverlay(lv_obj_t *screen) {
   lv_obj_set_style_text_font(caption, &lv_font_montserrat_20, 0);
   lv_obj_set_style_text_color(caption, COLOR_TEXT, 0);
   lv_obj_align(caption, LV_ALIGN_CENTER, 0, 40);
+
+  // Punkte unten: zeigen, welcher Modus aktiv ist
+  constexpr int DOT_SIZE = 8;
+  constexpr int DOT_GAP = 16;
+  for (int i = 0; i < MODE_COUNT; ++i) {
+    lv_obj_t *dot = lv_obj_create(overlay);
+    lv_obj_remove_style_all(dot);
+    lv_obj_set_size(dot, DOT_SIZE, DOT_SIZE);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    lv_obj_align(dot, LV_ALIGN_CENTER, i * DOT_GAP - (MODE_COUNT - 1) * DOT_GAP / 2, 78);
+    dots[i] = dot;
+  }
+}
+
+void updateDots() {
+  for (int i = 0; i < MODE_COUNT; ++i) {
+    const bool active = i == static_cast<int>(currentMode);
+    lv_obj_set_style_bg_color(dots[i], active ? modeColor() : COLOR_DOT_OFF, 0);
+  }
 }
 
 void buildSaver(lv_obj_t *screen) {
@@ -156,7 +184,7 @@ void begin() {
 
   buildOverlay(screen);
   buildSaver(screen);
-  show(LV_SYMBOL_AUDIO, "Bereit", COLOR_ACCENT);
+  setMode(Mode::Volume);
 }
 
 void update() {
@@ -170,22 +198,30 @@ bool screensaverActive() {
   return saverActive;
 }
 
-void onVolume(int steps) {
-  show(steps > 0 ? LV_SYMBOL_VOLUME_MAX : LV_SYMBOL_VOLUME_MID, steps > 0 ? "Lauter" : "Leiser", COLOR_ACCENT);
-  markRotation = (markRotation + steps * DEGREES_PER_STEP + 360) % 360;
+void setMode(Mode mode) {
+  currentMode = mode;
+  updateDots();
+  const ModeInfo &info = modeInfo(mode);
+  show(info.symbol, info.name, modeColor());
+}
+
+void wake() {
+  const ModeInfo &info = modeInfo(currentMode);
+  show(info.symbol, info.name, modeColor());
+}
+
+void onRotate(int steps, const char *symbol, const char *text) {
+  show(symbol, text, modeColor());
+  markRotation = ((markRotation + steps * DEGREES_PER_STEP) % 360 + 360) % 360;
   lv_arc_set_rotation(mark, markRotation);
+}
+
+void onAction(const char *symbol, const char *text) {
+  show(symbol, text, modeColor());
 }
 
 void onMute() {
   show(LV_SYMBOL_MUTE, "Stumm", COLOR_MUTE);
-}
-
-void onPlayPause() {
-  show(LV_SYMBOL_PLAY, "Play/Pause", COLOR_ACCENT);
-}
-
-void onNextTrack() {
-  show(LV_SYMBOL_NEXT, "Weiter", COLOR_ACCENT);
 }
 
 }  // namespace ui

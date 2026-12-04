@@ -25,12 +25,21 @@ constexpr uint32_t DOUBLE_CLICK_GAP_MS = 300;
 // Ab dieser Druckdauer gilt es als langer Druck
 constexpr uint32_t LONG_PRESS_MS = 600;
 
+// --- Scrollen / Zoom ---
+// Standard: rechts drehen = runter scrollen bzw. hineinzoomen
+constexpr bool SCROLL_REVERSE = false;
+constexpr bool ZOOM_REVERSE = false;
+
+// --- Touch ---
+constexpr int TOUCH_SWIPE_MIN_PX = 50;      // Mindeststrecke fuer eine Wischgeste
+constexpr uint32_t TOUCH_TAP_MAX_MS = 400;  // laengeres Beruehren ohne Bewegung zaehlt nicht als Tippen
+
 // --- Display ---
 constexpr uint8_t DISPLAY_BRIGHTNESS = 60;      // Prozent
 constexpr uint32_t SCREENSAVER_DELAY_MS = 5000;  // ohne Eingabe -> Bildschirmschoner
 
 // --- LED-Ring ---
-constexpr uint32_t LED_COLOR = 0x00C2D1;       // Akzentfarbe (wie auf dem Display)
+constexpr uint32_t LED_COLOR = 0x2EBD59;       // Startfarbe = Farbe des Modus Volume (mode.h)
 constexpr uint32_t LED_COLOR_MUTE = 0xE5484D;  // Stumm
 constexpr uint8_t LED_BRIGHTNESS_ACTIVE = 80;  // Aufblitzen bei Stumm/Play/Weiter (0..255)
 constexpr uint8_t LED_BRIGHTNESS_ROTATE = 20;  // wandernde LED beim Drehen (0..255)

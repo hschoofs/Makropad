@@ -1,6 +1,8 @@
 #pragma once
 
-// Oberflaeche: Aktions-Overlay + Bildschirmschoner
+#include "mode.h"
+
+// Oberflaeche: Aktions-Overlay mit Modus-Anzeige + Bildschirmschoner
 namespace ui {
 
 void begin();
@@ -8,10 +10,11 @@ void begin();
 void update();
 bool screensaverActive();
 
-// Rueckmeldungen auf dem Display; jede Aktion weckt aus dem Bildschirmschoner
-void onVolume(int steps);
-void onMute();
-void onPlayPause();
-void onNextTrack();
+// Jede der folgenden Funktionen weckt aus dem Bildschirmschoner
+void setMode(Mode mode);  // Modus wechseln, Name + Symbol anzeigen
+void wake();              // nur aufwecken, aktuellen Modus anzeigen
+void onRotate(int steps, const char *symbol, const char *text);  // Markierung bewegen
+void onAction(const char *symbol, const char *text);             // in Modusfarbe
+void onMute();                                                    // in Rot
 
 }  // namespace ui

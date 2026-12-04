@@ -19,6 +19,7 @@ struct Flash {
 
 Flash flashes[LED_RING_COUNT];
 bool idle = false;
+uint32_t accent = config::LED_COLOR;  // Farbe des aktuellen Modus
 int position = 0;  // LED, die beim Drehen zuletzt aufgeleuchtet hat
 bool dirty = true;
 uint32_t lastShow = 0;
@@ -42,7 +43,7 @@ uint32_t mix(uint32_t a, uint32_t b, uint8_t t) {
 }
 
 uint32_t baseColor() {
-  return idle ? scale(config::LED_COLOR, config::LED_BRIGHTNESS_IDLE) : 0;
+  return idle ? scale(accent, config::LED_BRIGHTNESS_IDLE) : 0;
 }
 
 void flash(int index, uint32_t rgb, uint8_t brightness, uint16_t duration) {
@@ -52,9 +53,9 @@ void flash(int index, uint32_t rgb, uint8_t brightness, uint16_t duration) {
   dirty = true;
 }
 
-void flashAll(uint32_t rgb, uint16_t duration) {
+void flashAll(uint32_t rgb, uint8_t brightness, uint16_t duration) {
   for (int i = 0; i < LED_RING_COUNT; ++i) {
-    flash(i, rgb, config::LED_BRIGHTNESS_ACTIVE, duration);
+    flash(i, rgb, brightness, duration);
   }
 }
 
@@ -109,18 +110,27 @@ void setIdle(bool value) {
   }
 }
 
-void onVolume(int steps) {
+void onRotate(int steps) {
   const int dir = config::LED_RING_REVERSE ? -1 : 1;
   position = ((position + (steps > 0 ? dir : -dir)) % LED_RING_COUNT + LED_RING_COUNT) % LED_RING_COUNT;
-  flash(position, config::LED_COLOR, config::LED_BRIGHTNESS_ROTATE, 500);
+  flash(position, accent, config::LED_BRIGHTNESS_ROTATE, 500);
 }
 
 void onMute() {
-  flashAll(config::LED_COLOR_MUTE, 700);
+  flashAll(config::LED_COLOR_MUTE, config::LED_BRIGHTNESS_ACTIVE, 700);
 }
 
 void onAction() {
-  flashAll(config::LED_COLOR, 500);
+  flashAll(accent, config::LED_BRIGHTNESS_ACTIVE, 500);
+}
+
+}  // namespace leds
+
+namespace leds {
+
+void onMode(uint32_t color) {
+  accent = color;
+  flashAll(accent, config::LED_BRIGHTNESS_ROTATE, 600);
 }
 
 }  // namespace leds
