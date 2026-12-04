@@ -50,7 +50,7 @@ const SymbolEntry SYMBOLS[] = {
     {"envelope", LV_SYMBOL_ENVELOPE},   {"charge", LV_SYMBOL_CHARGE},
     {"paste", LV_SYMBOL_PASTE},         {"bell", LV_SYMBOL_BELL},
     {"keyboard", LV_SYMBOL_KEYBOARD},   {"gps", LV_SYMBOL_GPS},
-    {"file", LV_SYMBOL_FILE},           {"wifi", LV_SYMBOL_WIFI},
+    {"tint", LV_SYMBOL_TINT},           {"wifi", LV_SYMBOL_WIFI},
     {"battery_full", LV_SYMBOL_BATTERY_FULL}, {"bluetooth", LV_SYMBOL_BLUETOOTH},
     {"trash", LV_SYMBOL_TRASH},         {"backspace", LV_SYMBOL_BACKSPACE},
     {"sd_card", LV_SYMBOL_SD_CARD},     {"new_line", LV_SYMBOL_NEW_LINE},

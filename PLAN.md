@@ -146,7 +146,7 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 ### Reihenfolge
 
 1. ✅ Firmware: Konfigurationsdatei (Makros, GIF an/aus) + Protokoll, Laufwerk sperren bei verbundener App; Upload ca. 70 KB/s (Blöcke überlappend, freie Flash-Blöcke werden im Hintergrund vorab gelöscht, Fortschritt auf dem Display)
-2. App-Grundgerüst (Tauri): Gerät finden/verbinden, Einstellungen, Makro-Editor mit Aufnahme und Vorschau
+2. ✅ App-Grundgerüst (Tauri, Ordner `app/`): Gerät finden/verbinden, Einstellungen, Makro-Editor mit Aufnahme und Vorschau, Konsole
 3. GIF-Verwaltung: hochladen mit Umwandlung, löschen, an/aus
 4. Live-Betrieb: Hintergrundmodus, Autostart, Lautstärke in %, Profile pro Programm
 5. Verteilung: GitHub-Actions-Builds für Windows + macOS, danach Firmware-Update über die App
