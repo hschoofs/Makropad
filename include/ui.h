@@ -8,7 +8,11 @@ namespace ui {
 void begin();
 // Regelmaessig in loop() aufrufen (LVGL + Inaktivitaets-Timer)
 void update();
+// true im Bildschirmschoner und im Ruhezustand (Beruehrung weckt dann nur auf)
 bool screensaverActive();
+bool isSleeping();
+// Laeuft der Bildschirmschoner, mit aktueller GIF-Liste neu starten (nach Aenderung am Laufwerk)
+void reloadScreensaver();
 
 // Jede der folgenden Funktionen weckt aus dem Bildschirmschoner
 void setMode(Mode mode);  // Modus wechseln, Name + Symbol anzeigen
@@ -16,5 +20,14 @@ void wake();              // nur aufwecken, aktuellen Modus anzeigen
 void onRotate(int steps, const char *symbol, const char *text);  // Markierung bewegen
 void onAction(const char *symbol, const char *text);             // in Modusfarbe
 void onMute();                                                    // in Rot
+
+// Einstellungsseite (USB-Laufwerk); schliesst nach config::SETTINGS_TIMEOUT_MS ohne Bedienung
+bool settingsOpen();
+void openSettings();
+void closeSettings();
+void keepAlive();  // Bedienung auf der Einstellungsseite: Timeout neu starten
+void settingsRotate(int delta, int accel);  // Drehen: Einstellung wechseln bzw. Wert aendern (accel: Beschleunigung)
+void settingsClick();               // Klick/Tippen: umschalten bzw. Bearbeiten starten/beenden
+void settingsSwipe(int direction);  // Wischen: vorige/naechste Einstellung
 
 }  // namespace ui

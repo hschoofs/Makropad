@@ -1,12 +1,13 @@
 #include "gifs.h"
 
 #include <Arduino.h>
-#include <LittleFS.h>
 
 #include <algorithm>
 #include <vector>
 
 #include "config.h"
+#include "ff.h"
+#include "storage.h"
 
 namespace {
 
@@ -14,8 +15,9 @@ std::vector<String> files;
 size_t nextIndex = 0;
 uint8_t *buffer = nullptr;
 
-bool isGif(const String &path) {
-  String lower = path;
+bool isGif(const String &name) {
+  if (name.startsWith("._")) return false;  // macOS-Begleitdateien
+  String lower = name;
   lower.toLowerCase();
   return lower.endsWith(".gif");
 }
@@ -24,22 +26,24 @@ bool isGif(const String &path) {
 
 namespace gifs {
 
-bool begin() {
-  // true = beim ersten Start formatieren, falls die Partition noch leer ist
-  if (!LittleFS.begin(true)) {
-    return false;
-  }
-  File dir = LittleFS.open(config::GIF_DIR);
-  if (!dir || !dir.isDirectory()) {
-    return true;  // kein GIF-Ordner: Bildschirmschoner nutzt die Ringe
-  }
-  for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
-    if (!f.isDirectory() && isGif(f.path())) {
-      files.push_back(f.path());
+void scan() {
+  files.clear();
+  nextIndex = 0;
+  if (!storage::mounted()) return;
+
+  const String base = storage::path(config::GIF_DIR);
+  FF_DIR dir;
+  if (f_opendir(&dir, base.c_str()) != FR_OK) return;
+  FILINFO info;
+  while (f_readdir(&dir, &info) == FR_OK && info.fname[0] != '\0') {
+    if (info.fattrib & (AM_DIR | AM_HID | AM_SYS)) continue;
+    const String name = info.fname;
+    if (isGif(name)) {
+      files.push_back(base + (base.endsWith("/") ? "" : "/") + name);
     }
   }
+  f_closedir(&dir);
   std::sort(files.begin(), files.end(), [](const String &a, const String &b) { return a < b; });
-  return true;
 }
 
 int count() {
@@ -52,15 +56,18 @@ bool loadNext(const uint8_t *&data, size_t &size, const char *&name) {
     const String &path = files[nextIndex];
     nextIndex = (nextIndex + 1) % files.size();
 
-    File f = LittleFS.open(path, "r");
-    if (!f) continue;
-    const size_t fileSize = f.size();
-    if (fileSize == 0 || fileSize > config::GIF_MAX_BYTES) continue;
-
-    free(buffer);
-    buffer = static_cast<uint8_t *>(heap_caps_malloc(fileSize, MALLOC_CAP_SPIRAM));
-    if (!buffer) continue;
-    if (f.read(buffer, fileSize) != fileSize) continue;
+    FIL f;
+    if (f_open(&f, path.c_str(), FA_READ) != FR_OK) continue;
+    const size_t fileSize = f_size(&f);
+    bool ok = fileSize > 0 && fileSize <= config::GIF_MAX_BYTES;
+    if (ok) {
+      free(buffer);
+      buffer = static_cast<uint8_t *>(heap_caps_malloc(fileSize, MALLOC_CAP_SPIRAM));
+      UINT read = 0;
+      ok = buffer && f_read(&f, buffer, fileSize, &read) == FR_OK && read == fileSize;
+    }
+    f_close(&f);
+    if (!ok) continue;
 
     data = buffer;
     size = fileSize;

@@ -115,4 +115,10 @@ Gesture update() {
   return Gesture::None;
 }
 
+bool point(int16_t &x, int16_t &y) {
+  x = lastX;
+  y = lastY;
+  return touching;
+}
+
 }  // namespace touch

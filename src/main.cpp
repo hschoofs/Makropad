@@ -1,5 +1,4 @@
 #include <Arduino.h>
-#include <LittleFS.h>
 #include <esp_ota_ops.h>
 
 #include "config.h"
@@ -10,6 +9,8 @@
 #include "leds.h"
 #include "mode.h"
 #include "pins.h"
+#include "settings.h"
+#include "storage.h"
 #include "touch.h"
 #include "ui.h"
 
@@ -21,7 +22,6 @@
 
 static Mode mode = Mode::Volume;
 static bool touchOk = false;
-static bool fsOk = false;
 
 static void printSystemInfo() {
   Serial.println();
@@ -37,21 +37,21 @@ static void printSystemInfo() {
   Serial.printf("Sketch:   %lu KB von %lu KB\n", (unsigned long)(ESP.getSketchSize() / 1024),
                 (unsigned long)(app->size / 1024));
 
-  if (fsOk) {
-    Serial.printf("LittleFS: %lu KB gesamt, %lu KB belegt\n", (unsigned long)(LittleFS.totalBytes() / 1024),
-                  (unsigned long)(LittleFS.usedBytes() / 1024));
+  if (storage::mounted()) {
+    Serial.printf("Laufwerk: %lu KB gesamt, %lu KB frei\n", (unsigned long)storage::totalKB(),
+                  (unsigned long)storage::freeKB());
   } else {
-    Serial.println("LittleFS: FEHLER beim Einbinden");
+    Serial.println("Laufwerk: FEHLER beim Einbinden");
   }
-  Serial.printf("GIFs:     %d in %s\n", gifs::count(), config::GIF_DIR);
+  Serial.printf("GIFs:     %d\n", gifs::count());
   Serial.printf("Taster:   %s\n", input::buttonRawPressed() ? "gedrueckt" : "offen");
   Serial.printf("Touch:    %s\n", touchOk ? "OK" : "FEHLER (Controller antwortet nicht)");
   Serial.printf("Modus:    %s\n", modeInfo(mode).name);
   Serial.println();
 }
 
-// Schritte pro Rastung abhaengig von der Drehgeschwindigkeit
-static int accelSteps(int8_t delta) {
+// Beschleunigungsstufe abhaengig von der Drehgeschwindigkeit: 0 = langsam, 1 = zuegig, 2 = schnell
+static int rotationSpeed(int8_t delta) {
   static uint32_t lastAt = 0;
   static int8_t lastDelta = 0;
   const uint32_t now = millis();
@@ -60,9 +60,21 @@ static int accelSteps(int8_t delta) {
   lastAt = now;
   lastDelta = delta;
 
-  if (sameDirection && gap < config::VOLUME_ACCEL_FAST_MS) return config::VOLUME_ACCEL_FAST_STEPS;
-  if (sameDirection && gap < config::VOLUME_ACCEL_MEDIUM_MS) return config::VOLUME_ACCEL_MEDIUM_STEPS;
-  return 1;
+  if (sameDirection && gap < config::VOLUME_ACCEL_FAST_MS) return 2;
+  if (sameDirection && gap < config::VOLUME_ACCEL_MEDIUM_MS) return 1;
+  return 0;
+}
+
+// Schritte pro Rastung fuer Lautstaerke/Scrollen
+static int accelSteps(int8_t delta) {
+  const int speed = rotationSpeed(delta);
+  return speed == 2 ? config::VOLUME_ACCEL_FAST_STEPS : (speed == 1 ? config::VOLUME_ACCEL_MEDIUM_STEPS : 1);
+}
+
+// Schritte pro Rastung fuer stufenlose Einstellungen (Helligkeit, LEDs)
+static int settingsAccel(int8_t delta) {
+  const int speed = rotationSpeed(delta);
+  return speed == 2 ? config::SETTINGS_ACCEL_FAST_STEPS : (speed == 1 ? config::SETTINGS_ACCEL_MEDIUM_STEPS : 1);
 }
 
 
@@ -86,7 +98,7 @@ static void handleRotate(int8_t delta) {
     }
     case Mode::Scroll: {
       const int steps = accelSteps(delta) * delta;
-      const int down = config::SCROLL_REVERSE ? -steps : steps;
+      const int down = settings::get().scrollReverse ? -steps : steps;
       hid::scroll(down);
       ui::onRotate(steps, down > 0 ? LV_SYMBOL_DOWN : LV_SYMBOL_UP, down > 0 ? "Runter" : "Hoch");
       leds::onRotate(steps);
@@ -107,6 +119,21 @@ static void handleRotate(int8_t delta) {
 
 static void handleEvent(const InputEvent &ev) {
   const unsigned long t = millis();
+
+  // Einstellungsseite: Drehen waehlt bzw. aendert, Klick schaltet bzw. bearbeitet.
+  // Doppelklick/Langdruck (Medien) funktionieren weiterhin.
+  if (ui::settingsOpen()) {
+    ui::keepAlive();
+    if (ev.type == InputEventType::Rotate) {
+      ui::settingsRotate(ev.delta, settingsAccel(ev.delta));
+      return;
+    }
+    if (ev.type == InputEventType::Click) {
+      ui::settingsClick();
+      return;
+    }
+  }
+
   switch (ev.type) {
     case InputEventType::Rotate:
       handleRotate(ev.delta);
@@ -142,6 +169,22 @@ static void handleEvent(const InputEvent &ev) {
 static void handleGesture(touch::Gesture g) {
   if (g == touch::Gesture::None) return;
 
+  // Einstellungsseite: nach oben wischen schliesst, links/rechts wechselt, Tippen = Klick
+  if (ui::settingsOpen()) {
+    if (g == touch::Gesture::SwipeUp) {
+      ui::closeSettings();
+    } else if (g == touch::Gesture::Tap) {
+      ui::settingsClick();
+    } else if (g == touch::Gesture::SwipeLeft) {
+      ui::settingsSwipe(+1);
+    } else if (g == touch::Gesture::SwipeRight) {
+      ui::settingsSwipe(-1);
+    } else {
+      ui::keepAlive();
+    }
+    return;
+  }
+
   // Im Bildschirmschoner weckt jede Beruehrung nur auf
   if (ui::screensaverActive()) {
     ui::wake();
@@ -154,23 +197,29 @@ static void handleGesture(touch::Gesture g) {
     case touch::Gesture::SwipeRight:
       setMode(nextMode(mode, -1));
       break;
+    case touch::Gesture::SwipeDown:
+      ui::openSettings();
+      break;
     case touch::Gesture::Tap:
       ui::wake();
       break;
-    default:  // hoch/runter wischen: noch nicht belegt
+    default:  // nach oben wischen: noch nicht belegt
       break;
   }
 }
 
 void setup() {
   Serial.begin(115200);
+  settings::begin();
+  storage::begin();  // vor hid::begin(): das USB-Laufwerk muss vor USB.begin() angemeldet sein
+  gifs::scan();
   hid::begin();
   input::begin();
   display::begin();
   touchOk = touch::begin();
-  fsOk = gifs::begin();
   ui::begin();
   leds::begin();
+  settings::applyAll();
 }
 
 void loop() {
@@ -198,7 +247,15 @@ void loop() {
   }
   handleGesture(touch::update());
 
+  storage::update();
+  if (storage::takeChanged()) {
+    gifs::scan();
+    ui::reloadScreensaver();
+    Serial.printf("[%7lu] Laufwerk geaendert, %d GIFs\n", millis(), gifs::count());
+  }
+
   ui::update();
-  leds::setIdle(ui::screensaverActive());
+  // Bildschirmschoner: LEDs gedimmt an; Ruhezustand: aus
+  leds::setIdle(ui::screensaverActive() && !ui::isSleeping());
   leds::update();
 }

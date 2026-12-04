@@ -4,7 +4,10 @@
 #include <lvgl.h>
 
 #include "config.h"
+#include "display.h"
 #include "gifs.h"
+#include "settings.h"
+#include "storage.h"
 
 namespace {
 
@@ -59,6 +62,7 @@ lv_img_dsc_t gifDsc;
 
 uint32_t lastActivity = 0;
 bool saverActive = false;
+bool sleeping = false;  // Ruhezustand: Display-Beleuchtung aus, keine Animation
 
 // Bogen ohne Hintergrund und Knopf, nur der farbige Indikator
 lv_obj_t *createArc(lv_obj_t *parent, int size, int width, lv_color_t color, int length) {
@@ -143,6 +147,7 @@ bool startGif() {
   const uint8_t *data;
   size_t size;
   const char *name;
+  if (storage::busy()) return false;  // PC schreibt gerade: Dateien evtl. unvollstaendig
   for (int attempt = 0; attempt < gifs::count(); ++attempt) {
     if (!gifs::loadNext(data, size, name)) return false;
 
@@ -208,9 +213,132 @@ void show(const char *symbol, const char *text, lv_color_t markColor) {
   if (saverActive) {
     stopSaver();
   }
+  if (sleeping) {
+    sleeping = false;
+    display::setBrightness(settings::get().brightness);
+  }
   lv_label_set_text(icon, symbol);
   lv_label_set_text(caption, text);
   lv_obj_set_style_arc_color(mark, markColor, LV_PART_INDICATOR);
+}
+
+// ---------- Einstellungsseite ----------
+// Eine Einstellung pro Seite. Drehen/Wischen wechselt die Einstellung,
+// Klick/Tippen schaltet um bzw. startet und beendet das Bearbeiten (dann aendert Drehen den Wert).
+const lv_color_t COLOR_ON = lv_color_hex(0x2EBD59);
+const lv_color_t COLOR_HINT = lv_color_hex(0x8A8A8A);
+constexpr uint32_t SETTINGS_REFRESH_MS = 500;
+constexpr int GAUGE_ROTATION = 135;  // Ring fuer Zahlenwerte: 270 Grad, unten offen
+constexpr int GAUGE_SWEEP = 270;
+constexpr int MAX_SETTING_DOTS = 8;
+
+lv_obj_t *settingsPage;
+lv_obj_t *setSymbol;
+lv_obj_t *setName;
+lv_obj_t *setValue;
+lv_obj_t *setDetail;
+lv_obj_t *setHint;
+lv_obj_t *setTrack;
+lv_obj_t *setGauge;
+lv_obj_t *setDots[MAX_SETTING_DOTS];
+bool settingsVisible = false;
+int selected = 0;
+bool editing = false;
+uint32_t lastSettingsRefresh = 0;
+
+lv_obj_t *createText(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, int y) {
+  lv_obj_t *label = lv_label_create(parent);
+  lv_obj_set_style_text_font(label, font, 0);
+  lv_obj_set_style_text_color(label, color, 0);
+  lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(label, LV_ALIGN_CENTER, 0, y);
+  return label;
+}
+
+void buildSettings(lv_obj_t *screen) {
+  settingsPage = createLayer(screen);
+  lv_obj_set_style_bg_color(settingsPage, COLOR_BG, 0);
+  lv_obj_set_style_bg_opa(settingsPage, LV_OPA_COVER, 0);
+
+  setTrack = createArc(settingsPage, RING_SIZE, 6, COLOR_TRACK, GAUGE_SWEEP);
+  lv_arc_set_rotation(setTrack, GAUGE_ROTATION);
+  setGauge = createArc(settingsPage, RING_SIZE, 10, COLOR_HINT, 0);
+  lv_arc_set_rotation(setGauge, GAUGE_ROTATION);
+
+  lv_label_set_text(createText(settingsPage, &lv_font_montserrat_14, COLOR_HINT, -84), "Einstellungen");
+  setSymbol = createText(settingsPage, &lv_font_montserrat_20, COLOR_TEXT, -56);
+  setName = createText(settingsPage, &lv_font_montserrat_20, COLOR_TEXT, -30);
+  setValue = createText(settingsPage, &lv_font_montserrat_28, COLOR_TEXT, 6);
+  setDetail = createText(settingsPage, &lv_font_montserrat_14, COLOR_TEXT, 38);
+  setHint = createText(settingsPage, &lv_font_montserrat_14, COLOR_HINT, 88);
+
+  constexpr int DOT_SIZE = 6;
+  constexpr int DOT_GAP = 12;
+  const int n = min(settings::count(), MAX_SETTING_DOTS);
+  for (int i = 0; i < n; ++i) {
+    lv_obj_t *dot = lv_obj_create(settingsPage);
+    lv_obj_remove_style_all(dot);
+    lv_obj_set_size(dot, DOT_SIZE, DOT_SIZE);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    lv_obj_align(dot, LV_ALIGN_CENTER, i * DOT_GAP - (n - 1) * DOT_GAP / 2, 64);
+    setDots[i] = dot;
+  }
+
+  lv_obj_add_flag(settingsPage, LV_OBJ_FLAG_HIDDEN);
+}
+
+void setHidden(lv_obj_t *obj, bool hidden) {
+  if (hidden) {
+    lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+void refreshSettings() {
+  lastSettingsRefresh = millis();
+  const int i = selected;
+  const bool toggle = settings::isToggle(i);
+
+  lv_label_set_text(setSymbol, settings::symbol(i));
+  lv_label_set_text(setName, settings::name(i));
+  lv_label_set_text(setValue, settings::valueText(i).c_str());
+
+  lv_color_t valueColor = COLOR_TEXT;
+  if (editing) {
+    valueColor = COLOR_ON;
+  } else if (!settings::isOn(i)) {
+    valueColor = COLOR_HINT;
+  } else if (toggle) {
+    valueColor = COLOR_ON;
+  }
+  lv_obj_set_style_text_color(setValue, valueColor, 0);
+
+  const String detail = settings::detailText(i);
+  lv_label_set_text(setDetail, detail.c_str());
+  setHidden(setDetail, detail.length() == 0);
+
+  const int percent = settings::valuePercent(i);
+  setHidden(setTrack, percent < 0);
+  setHidden(setGauge, percent < 0);
+  if (percent >= 0) {
+    lv_arc_set_angles(setGauge, 0, percent * GAUGE_SWEEP / 100);
+    lv_obj_set_style_arc_color(setGauge, editing ? COLOR_ON : COLOR_HINT, LV_PART_INDICATOR);
+  }
+
+  for (int d = 0; d < min(settings::count(), MAX_SETTING_DOTS); ++d) {
+    lv_obj_set_style_bg_color(setDots[d], d == i ? COLOR_TEXT : COLOR_DOT_OFF, 0);
+  }
+
+  lv_label_set_text(setHint, editing ? "Drehen, Klick: OK" : (toggle ? "Klick: Umschalten" : "Klick: Aendern"));
+}
+
+void endEditing() {
+  if (editing) {
+    editing = false;
+    settings::save();
+  }
 }
 
 }  // namespace
@@ -225,18 +353,111 @@ void begin() {
 
   buildOverlay(screen);
   buildSaver(screen);
+  buildSettings(screen);
   setMode(Mode::Volume);
 }
 
 void update() {
   lv_timer_handler();
-  if (!saverActive && millis() - lastActivity >= config::SCREENSAVER_DELAY_MS) {
+  const uint32_t now = millis();
+
+  if (settingsVisible) {
+    if (now - lastSettingsRefresh >= SETTINGS_REFRESH_MS) {
+      refreshSettings();  // z. B. USB-Laufwerk hat sich selbst geschlossen
+    }
+    if (now - lastActivity >= config::SETTINGS_TIMEOUT_MS) {
+      closeSettings();
+    }
+    return;  // kein Bildschirmschoner, solange die Einstellungen offen sind
+  }
+
+  if (sleeping) return;
+
+  const uint32_t idle = now - lastActivity;
+  const uint32_t sleepDelay = settings::sleepDelayMs();
+  if (sleepDelay != 0 && idle >= sleepDelay) {
+    // Ruhezustand: Animation stoppen (spart Rechenzeit) und Beleuchtung aus
+    if (saverActive) stopSaver();
+    sleeping = true;
+    display::setBrightness(0);
+    return;
+  }
+
+  const uint32_t saverDelay = settings::screensaverDelayMs();
+  if (!saverActive && saverDelay != 0 && idle >= saverDelay) {
     startSaver();
   }
 }
 
+bool isSleeping() {
+  return sleeping;
+}
+
+bool settingsOpen() {
+  return settingsVisible;
+}
+
+void openSettings() {
+  if (saverActive) {
+    stopSaver();
+  }
+  settingsVisible = true;
+  editing = false;
+  lastActivity = millis();
+  refreshSettings();
+  lv_obj_add_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_clear_flag(settingsPage, LV_OBJ_FLAG_HIDDEN);
+}
+
+void closeSettings() {
+  endEditing();
+  settingsVisible = false;
+  lv_obj_add_flag(settingsPage, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_clear_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+  wake();
+}
+
+void keepAlive() {
+  lastActivity = millis();
+}
+
+void settingsRotate(int delta, int accel) {
+  lastActivity = millis();
+  if (editing) {
+    settings::adjust(selected, settings::isContinuous(selected) ? delta * accel : delta);
+  } else {
+    const int n = settings::count();
+    selected = ((selected + delta) % n + n) % n;
+  }
+  refreshSettings();
+}
+
+void settingsClick() {
+  lastActivity = millis();
+  if (settings::isToggle(selected)) {
+    settings::toggle(selected);
+  } else if (editing) {
+    endEditing();
+  } else {
+    editing = true;
+  }
+  refreshSettings();
+}
+
+void settingsSwipe(int direction) {
+  endEditing();
+  settingsRotate(direction, 1);
+}
+
 bool screensaverActive() {
-  return saverActive;
+  return saverActive || sleeping;
+}
+
+void reloadScreensaver() {
+  if (saverActive) {
+    stopSaver();
+    startSaver();
+  }
 }
 
 void setMode(Mode mode) {

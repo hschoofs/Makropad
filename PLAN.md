@@ -78,14 +78,19 @@ Geplante Modulstruktur:
    - Eingebaute LVGL-Schrift hat keine Umlaute → Anzeigenamen ohne Umlaute
 7. ✅ GIFs im Bildschirmschoner: LVGL `lv_gif`, Datei wird beim Start des Bildschirmschoners in den PSRAM geladen,
    mehrere GIFs reihum, Fallback auf Ringe. Test-GIF: `tools/make_test_gif.py` (rotierendes Farbrad).
+8. ✅ USB-Laufwerk: GIF-Speicher ist FAT (Partition `storage`), PC sieht ihn als USB-Stick (MSC).
+   Board und PC teilen eine Sektor-Schicht mit 4-KB-Schreibcache; Board liest nur, bindet nach PC-Schreibzugriffen neu ein.
+   Laufwerk nur auf Wunsch sichtbar (Einstellungen), schliesst nach 60 s ohne Schreibzugriff. GIFs im Hauptverzeichnis.
+9. ✅ Einstellungsseite (nach unten wischen): USB-Laufwerk, Helligkeit (stufenlos), LEDs (stufenlos, gamma-korrigiert),
+   Bildschirmschoner-Zeit, Ruhezustand (Display + LEDs aus), Scrollrichtung. Gespeichert im NVS (`src/settings.cpp`).
+   Antippen wertet die eigene Touch-Erkennung aus (LVGL-Klicks liessen sich durch Wischen ausloesen).
 
 ## Später
 
-- GIFs per Drag & Drop: Pad erscheint als USB-Laufwerk (USB Mass Storage)
 - Makro-Seite mit Touch-Buttons (z. B. Mikrofon stumm, Screenshot, PC sperren)
-- Dimmen / Bildschirm aus nach längerer Inaktivität
 - macOS-Unterstützung (Medientasten funktionieren bereits; Makro-Tastenkombis Strg → Cmd)
-- Optional: Uhr (WLAN/NTP oder vom PC), PC-Companion-App (Variante B), Bluetooth, Gehäuse
+- **Konfigurations-App für den PC** (geplant): Makros anlegen, Einstellungen, evtl. GIF-Übertragung über USB-Seriell
+- Optional: Uhr (WLAN/NTP oder vom PC), Bluetooth, Gehäuse
 
 ## Arbeitsweise
 
@@ -94,3 +99,4 @@ Geplante Modulstruktur:
 - Falls das Board beim Flashen nicht erkannt wird: BOOT gedrückt halten und USB einstecken bzw. RESET drücken.
 - Jeden funktionierenden Stand per Git sichern (Repo: github.com/hschoofs/Makropad).
 - Serieller Monitor: Systeminfos erscheinen beim Verbinden und auf Eingabe von `i`.
+- Eingebaute LVGL-Schriften (Montserrat 14/20/28/48) haben keine Umlaute.

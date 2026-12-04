@@ -1,7 +1,7 @@
 # Name,   Type, SubType,  Offset,   Size
-# 16 MB Flash: 4 MB Firmware, ~11.9 MB LittleFS (fuer GIFs)
+# 16 MB Flash: 4 MB Firmware, ~11.9 MB FAT-Laufwerk fuer GIFs (am PC als USB-Laufwerk sichtbar)
 nvs,      data, nvs,      0x9000,   0x5000
 phy_init, data, phy,      0xE000,   0x1000
 factory,  app,  factory,  0x10000,  0x400000
-spiffs,   data, spiffs,   0x410000, 0xBE0000
+storage,  data, fat,      0x410000, 0xBE0000
 coredump, data, coredump, 0xFF0000, 0x10000

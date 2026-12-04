@@ -18,6 +18,9 @@ constexpr uint32_t VOLUME_ACCEL_FAST_MS = 40;    // sehr schnell gedreht
 constexpr int VOLUME_ACCEL_FAST_STEPS = 3;
 constexpr uint32_t VOLUME_ACCEL_MEDIUM_MS = 80;  // zuegig gedreht
 constexpr int VOLUME_ACCEL_MEDIUM_STEPS = 2;
+// Stufenlose Einstellungen (1 % pro Rastung): Beschleunigung bei schnellem Drehen
+constexpr int SETTINGS_ACCEL_FAST_STEPS = 10;
+constexpr int SETTINGS_ACCEL_MEDIUM_STEPS = 4;
 
 // --- Taster ---
 constexpr uint32_t BUTTON_DEBOUNCE_MS = 20;
@@ -40,17 +43,24 @@ constexpr uint8_t DISPLAY_BRIGHTNESS = 60;      // Prozent
 constexpr uint32_t SCREENSAVER_DELAY_MS = 5000;  // ohne Eingabe -> Bildschirmschoner
 
 // --- GIFs im Bildschirmschoner ---
-// Dateien aus data/gifs/ per "Upload Filesystem Image" aufs Board laden.
+// GIFs einfach auf das USB-Laufwerk "Makropad" kopieren (Hauptverzeichnis).
 // Ohne GIFs zeigt der Bildschirmschoner die rotierenden Ringe.
-constexpr const char *GIF_DIR = "/gifs";
+constexpr const char *GIF_DIR = "/";
+// Laufwerk schliesst sich nach so langer Zeit ohne Schreibzugriff selbst
+constexpr uint32_t DRIVE_AUTO_CLOSE_MS = 60000;
+// Einstellungsseite schliesst sich nach so langer Zeit ohne Bedienung
+constexpr uint32_t SETTINGS_TIMEOUT_MS = 30000;
 constexpr size_t GIF_MAX_BYTES = 4 * 1024 * 1024;  // groessere Dateien werden uebersprungen
 
 // --- LED-Ring ---
 constexpr uint32_t LED_COLOR = 0x2EBD59;       // Startfarbe = Farbe des Modus Volume (mode.h)
 constexpr uint32_t LED_COLOR_MUTE = 0xE5484D;  // Stumm
-constexpr uint8_t LED_BRIGHTNESS_ACTIVE = 80;  // Aufblitzen bei Stumm/Play/Weiter (0..255)
-constexpr uint8_t LED_BRIGHTNESS_ROTATE = 20;  // wandernde LED beim Drehen (0..255)
-constexpr uint8_t LED_BRIGHTNESS_IDLE = 6;     // Bildschirmschoner, statisch (0..255)
+// Gesamthelligkeit stellt man auf dem Geraet ein (Einstellungen -> LEDs, 0..100 %).
+// Die Effekte sind Anteile davon (255 = volle eingestellte Helligkeit).
+constexpr uint8_t LED_DEFAULT_LEVEL = 60;       // Prozent, entspricht etwa der frueheren festen Helligkeit
+constexpr uint8_t LED_BRIGHTNESS_ACTIVE = 255;  // Aufblitzen bei Stumm/Play/Weiter
+constexpr uint8_t LED_BRIGHTNESS_ROTATE = 64;   // wandernde LED beim Drehen (ca. 25 %)
+constexpr uint8_t LED_BRIGHTNESS_IDLE = 20;     // Bildschirmschoner, statisch (ca. 8 %)
 // LED-Reihenfolge auf der Platine laeuft entgegen der Drehrichtung
 constexpr bool LED_RING_REVERSE = true;
 

@@ -3,11 +3,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// GIF-Dateien fuer den Bildschirmschoner (LittleFS, Ordner config::GIF_DIR)
+// GIF-Dateien fuer den Bildschirmschoner (USB-Laufwerk, Ordner config::GIF_DIR)
 namespace gifs {
 
-// LittleFS einbinden und GIF-Ordner durchsuchen; false, wenn LittleFS nicht eingebunden werden kann
-bool begin();
+// GIF-Liste (neu) einlesen; nach Aenderungen durch den PC erneut aufrufen
+void scan();
 int count();
 
 // Laedt das naechste GIF (reihum) in den PSRAM. Der Puffer bleibt gueltig bis zum naechsten

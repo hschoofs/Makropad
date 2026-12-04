@@ -37,6 +37,8 @@ void begin() {
   consumer.begin();
   mouse.begin();
   keyboard.begin();
+  USB.manufacturerName("Makropad");
+  USB.productName("Makropad");
   USB.begin();
 }
 

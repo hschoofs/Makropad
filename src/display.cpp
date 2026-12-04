@@ -7,6 +7,7 @@
 
 #include "config.h"
 #include "pins.h"
+#include "settings.h"
 
 namespace {
 
@@ -94,7 +95,7 @@ void begin() {
   // Hintergrundbeleuchtung erst einschalten, wenn das Bild schwarz ist
   ledcSetup(BACKLIGHT_CHANNEL, 5000, 8);
   ledcAttachPin(PIN_LCD_BL, BACKLIGHT_CHANNEL);
-  setBrightness(config::DISPLAY_BRIGHTNESS);
+  setBrightness(settings::get().brightness);
 
   lv_init();
 

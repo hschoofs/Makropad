@@ -5,6 +5,7 @@
 
 #include "config.h"
 #include "pins.h"
+#include "settings.h"
 
 namespace {
 
@@ -24,8 +25,19 @@ int position = 0;  // LED, die beim Drehen zuletzt aufgeleuchtet hat
 bool dirty = true;
 uint32_t lastShow = 0;
 
-// Farbe (0xRRGGBB) auf Helligkeit 0..255 skalieren
-uint32_t scale(uint32_t rgb, uint8_t brightness) {
+// Tatsaechliche Helligkeit 0..255 fuer einen Effekt-Anteil (0..255 relativ zur Gesamthelligkeit).
+// Die LED-Einstellung (0..100 %) wird gamma-korrigiert, damit jeder Schritt gleich stark wirkt.
+uint8_t effectiveBrightness(uint8_t share) {
+  const float level = settings::get().ledLevel / 100.0f;
+  if (level <= 0.0f || share == 0) return 0;
+  const float master = 255.0f * powf(level, 2.2f);
+  const int value = (int)(master * share / 255.0f + 0.5f);
+  return value < 1 ? 1 : value;  // sichtbar bleiben, solange die LEDs nicht "Aus" sind
+}
+
+// Farbe (0xRRGGBB) mit einem Effekt-Anteil (0..255) skalieren
+uint32_t scale(uint32_t rgb, uint8_t share) {
+  const uint8_t brightness = effectiveBrightness(share);
   const uint8_t r = ((rgb >> 16) & 0xFF) * brightness / 255;
   const uint8_t g = ((rgb >> 8) & 0xFF) * brightness / 255;
   const uint8_t b = (rgb & 0xFF) * brightness / 255;
@@ -101,6 +113,10 @@ void update() {
     strip.setPixelColor(i, color);
   }
   strip.show();
+}
+
+void refresh() {
+  dirty = true;
 }
 
 void setIdle(bool value) {
