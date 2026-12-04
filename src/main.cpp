@@ -6,7 +6,9 @@
 #include "gifs.h"
 #include "hid.h"
 #include "input.h"
+#include "devconfig.h"
 #include "leds.h"
+#include "applink.h"
 #include "macros.h"
 #include "mode.h"
 #include "pins.h"
@@ -27,7 +29,7 @@ static bool touchOk = false;
 
 static void printSystemInfo() {
   Serial.println();
-  Serial.println("=== Makropad ===");
+  Serial.printf("=== Makropad %s ===\n", config::FIRMWARE_VERSION);
   Serial.printf("Chip:     %s Rev %d, %d Kerne, %lu MHz\n", ESP.getChipModel(), ESP.getChipRevision(),
                 ESP.getChipCores(), (unsigned long)ESP.getCpuFreqMHz());
   Serial.printf("Flash:    %lu MB\n", (unsigned long)(ESP.getFlashChipSize() / (1024 * 1024)));
@@ -49,6 +51,8 @@ static void printSystemInfo() {
   Serial.printf("Taster:   %s\n", input::buttonRawPressed() ? "gedrueckt" : "offen");
   Serial.printf("Touch:    %s\n", touchOk ? "OK" : "FEHLER (Controller antwortet nicht)");
   Serial.printf("Modus:    %s\n", modeInfo(mode).name);
+  Serial.printf("Makros:   %d\n", macros::count());
+  Serial.printf("App:      %s\n", applink::appConnected() ? "verbunden" : "nicht verbunden");
   Serial.println();
 }
 
@@ -84,7 +88,7 @@ static void runMacro(int index) {
   macros::run(index);
   ui::macroExecuted(index);
   leds::onColor(config::MACRO_COLOR);
-  Serial.printf("[%7lu] Makro: %s\n", millis(), macros::get(index).name);
+  Serial.printf("[%7lu] Makro: %s\n", millis(), macros::get(index).name.c_str());
 }
 
 static void setMode(Mode m) {
@@ -249,9 +253,12 @@ static void handleGesture(touch::Gesture g) {
 }
 
 void setup() {
+  applink::begin();  // vor Serial.begin(): groesserer Empfangspuffer
   Serial.begin(115200);
   settings::begin();
   storage::begin();  // vor hid::begin(): das USB-Laufwerk muss vor USB.begin() angemeldet sein
+  macros::begin();
+  devconfig::load();  // Makros + GIF-Status aus der Datei
   gifs::scan();
   hid::begin();
   input::begin();
@@ -273,10 +280,10 @@ void loop() {
   }
   wasConnected = connected;
 
-  while (Serial.available()) {
-    if (Serial.read() == 'i') {
-      printSystemInfo();
-    }
+  // Nachrichten der PC-App; 'i' im seriellen Monitor -> Systeminfos
+  applink::update();
+  if (applink::takeInfoRequest()) {
+    printSystemInfo();
   }
 
   input::update();

@@ -346,7 +346,7 @@ void endEditing() {
 // ---------- Makro-Seite ----------
 // Runde Tasten im Kreis, in der Mitte der Name des ausgewaehlten Makros.
 // Drehen waehlt, Klick fuehrt aus; Tippen auf eine Taste waehlt und fuehrt sofort aus.
-constexpr int MAX_MACROS = 8;
+constexpr int MAX_MACROS = config::MACRO_MAX;
 constexpr int MACRO_BUTTON_SIZE = 46;
 constexpr int MACRO_RING_RADIUS = 84;  // Abstand der Tastenmitten vom Bildschirmmittelpunkt
 constexpr uint32_t MACRO_FEEDBACK_MS = 1200;
@@ -362,12 +362,11 @@ int macroSelected = 0;
 bool macrosVisible = false;
 uint32_t macroFeedbackAt = 0;  // 0 = keine Rueckmeldung sichtbar
 
-void buildMacros(lv_obj_t *screen) {
-  macroPage = createLayer(screen);
-  lv_obj_set_style_bg_color(macroPage, COLOR_BG, 0);
-  lv_obj_set_style_bg_opa(macroPage, LV_OPA_COVER, 0);
-
+// Tasten und Texte (neu) anlegen, z. B. nachdem die App die Makros geaendert hat
+void populateMacros() {
+  lv_obj_clean(macroPage);
   macroCount = min(macros::count(), MAX_MACROS);
+  if (macroSelected >= macroCount) macroSelected = 0;
   for (int i = 0; i < macroCount; ++i) {
     // gleichmaessig im Kreis, beginnend oben, im Uhrzeigersinn
     const float angle = -PI / 2 + 2 * PI * i / macroCount;
@@ -395,7 +394,13 @@ void buildMacros(lv_obj_t *screen) {
   lv_obj_set_width(macroName, 110);
   lv_obj_align(macroName, LV_ALIGN_CENTER, 0, -8);
   macroHint = createText(macroPage, &font_de_14, COLOR_HINT, 20);
+}
 
+void buildMacros(lv_obj_t *screen) {
+  macroPage = createLayer(screen);
+  lv_obj_set_style_bg_color(macroPage, COLOR_BG, 0);
+  lv_obj_set_style_bg_opa(macroPage, LV_OPA_COVER, 0);
+  populateMacros();
   lv_obj_add_flag(macroPage, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -407,7 +412,7 @@ void refreshMacros() {
     lv_obj_set_style_bg_color(macroButtons[i], sel && feedback ? accent : COLOR_BUTTON, 0);
     lv_obj_set_style_border_width(macroButtons[i], sel ? 3 : 0, 0);
   }
-  lv_label_set_text(macroName, macros::get(macroSelected).name);
+  lv_label_set_text(macroName, macros::get(macroSelected).name.c_str());
   lv_label_set_text(macroHint, feedback ? LV_SYMBOL_OK " Ausgeführt" : "Klick: Ausführen");
   lv_obj_set_style_text_color(macroHint, feedback ? accent : COLOR_HINT, 0);
 }
@@ -562,6 +567,12 @@ void macrosRotate(int delta) {
   refreshMacros();
 }
 
+void reloadMacros() {
+  macroFeedbackAt = 0;
+  populateMacros();
+  refreshMacros();
+}
+
 int macrosSelected() {
   return macroSelected;
 }
@@ -623,6 +634,21 @@ void onAction(const char *symbol, const char *text) {
 
 void onMute() {
   show(LV_SYMBOL_MUTE, "Stumm", COLOR_MUTE);
+}
+
+void onTransfer(int percent) {
+  static int shown = -1;
+  static uint32_t shownAt = 0;
+  // Text nur bei Aenderung neu setzen; sonst nur den Inaktivitaets-Timer zuruecksetzen
+  if (percent == shown && !saverActive && !sleeping && millis() - shownAt < 1000) {
+    lastActivity = millis();
+    return;
+  }
+  shown = percent;
+  shownAt = millis();
+  char text[24];
+  snprintf(text, sizeof(text), "Übertrage %d %%", percent);
+  show(LV_SYMBOL_UPLOAD, text, lv_color_hex(config::MACRO_COLOR));
 }
 
 }  // namespace ui

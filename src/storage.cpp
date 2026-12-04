@@ -28,12 +28,24 @@ bool dirty = false;
 volatile uint32_t lastWriteMs = 0;
 volatile uint32_t hostWrites = 0;  // Zaehler fuer Schreibzugriffe des PCs
 
+bool blockWasErased = false;  // Block war beim Laden komplett leer (0xFF): Loeschen kann entfallen
+
+bool isErased(const uint8_t *data, uint32_t len) {
+  const uint32_t *words = reinterpret_cast<const uint32_t *>(data);
+  for (uint32_t i = 0; i < len / 4; ++i) {
+    if (words[i] != 0xFFFFFFFF) return false;
+  }
+  return true;
+}
+
 bool flushLocked() {
   if (!dirty) return true;
   const uint32_t addr = cachedBlock * ERASE_SIZE;
-  const bool ok = esp_partition_erase_range(part, addr, ERASE_SIZE) == ESP_OK &&
-                  esp_partition_write(part, addr, cache, ERASE_SIZE) == ESP_OK;
+  // Loeschen dauert ca. 40 ms pro Block; ein noch leerer Block kann direkt beschrieben werden
+  bool ok = blockWasErased || esp_partition_erase_range(part, addr, ERASE_SIZE) == ESP_OK;
+  ok = ok && esp_partition_write(part, addr, cache, ERASE_SIZE) == ESP_OK;
   dirty = false;
+  blockWasErased = false;  // jetzt beschrieben
   return ok;
 }
 
@@ -42,6 +54,7 @@ bool loadLocked(int32_t block) {
   if (!flushLocked()) return false;
   cachedBlock = -1;
   if (esp_partition_read(part, block * ERASE_SIZE, cache, ERASE_SIZE) != ESP_OK) return false;
+  blockWasErased = isErased(cache, ERASE_SIZE);
   cachedBlock = block;
   return true;
 }
@@ -170,6 +183,90 @@ bool changed = false;
 bool driveOn = false;
 uint32_t driveOnSince = 0;
 
+// ---------- Freie Bloecke vorab loeschen (wie TRIM bei SSDs) ----------
+// Loeschen kostet ca. 40 ms pro 4-KB-Block. Bloecke, die laut FAT frei sind, aber noch alte Daten
+// enthalten, werden im Leerlauf geloescht; spaetere Uploads muessen dann nur noch schreiben.
+constexpr uint32_t TRIM_IDLE_MS = 500;      // so lange nach dem letzten Schreibzugriff warten
+constexpr uint32_t TRIM_INTERVAL_MS = 200;  // hoechstens ein Loeschvorgang pro Intervall (Anzeige bleibt fluessig)
+constexpr int TRIM_CHECKS_PER_STEP = 32;    // so viele Bloecke pro Aufruf pruefen
+bool trimHold = false;     // App schreibt gerade eine Datei
+bool trimPending = true;   // seit dem letzten vollstaendigen Durchlauf wurde geschrieben
+uint32_t trimCursor = 0;   // naechster zu pruefender Block
+uint32_t trimChecked = 0;  // geprueft seit der letzten Aenderung (Durchlauf fertig, wenn >= Blockzahl)
+uint32_t lastTrimMs = 0;
+uint32_t trimSeenWrite = 0xFFFFFFFF;  // Stand von lastWriteMs beim letzten Durchlauf
+
+// FAT-Eintrag eines Clusters lesen (0 = frei)
+uint32_t fatEntry(DWORD cluster) {
+  uint8_t b[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+  const uint32_t base = fs.fatbase * SECTOR_SIZE;
+  switch (fs.fs_type) {
+    case FS_FAT12: {
+      readBytes(base + cluster + cluster / 2, b, 2);
+      const uint16_t v = b[0] | (b[1] << 8);
+      return (cluster & 1) ? v >> 4 : v & 0xFFF;
+    }
+    case FS_FAT16:
+      readBytes(base + cluster * 2, b, 2);
+      return b[0] | (b[1] << 8);
+    case FS_FAT32:
+      readBytes(base + cluster * 4, b, 4);
+      return (b[0] | (b[1] << 8) | (b[2] << 16) | ((uint32_t)b[3] << 24)) & 0x0FFFFFFF;
+  }
+  return 1;  // unbekanntes Format: nie als frei behandeln
+}
+
+// true, wenn der Block komplett im Datenbereich liegt und alle beteiligten Cluster frei sind
+bool blockFree(uint32_t block) {
+  constexpr uint32_t SECTORS = ERASE_SIZE / SECTOR_SIZE;
+  const uint32_t first = block * SECTORS;
+  const uint32_t last = first + SECTORS - 1;
+  if (first < fs.database || fs.csize == 0) return false;
+  const DWORD c0 = 2 + (first - fs.database) / fs.csize;
+  const DWORD c1 = 2 + (last - fs.database) / fs.csize;
+  if (c1 >= fs.n_fatent) return false;
+  for (DWORD c = c0; c <= c1; ++c) {
+    if (fatEntry(c) != 0) return false;
+  }
+  return true;
+}
+
+bool blockErasedOnFlash(uint32_t block) {
+  uint8_t buf[256];
+  for (uint32_t ofs = 0; ofs < ERASE_SIZE; ofs += sizeof(buf)) {
+    if (!readBytes(block * ERASE_SIZE + ofs, buf, sizeof(buf))) return false;
+    if (!isErased(buf, sizeof(buf))) return false;
+  }
+  return true;
+}
+
+void trimStep(uint32_t now) {
+  if (lastWriteMs != trimSeenWrite) {  // neu geschrieben (Board oder PC): erneut durchsuchen
+    trimSeenWrite = lastWriteMs;
+    trimPending = true;
+    trimChecked = 0;
+  }
+  if (!trimPending || trimHold || driveOn || !isMounted || dirty || fs.wflag) return;
+  if (now - lastWriteMs < TRIM_IDLE_MS || now - lastTrimMs < TRIM_INTERVAL_MS) return;
+  const uint32_t blocks = part->size / ERASE_SIZE;
+  for (int i = 0; i < TRIM_CHECKS_PER_STEP; ++i) {
+    const uint32_t block = trimCursor;
+    trimCursor = (trimCursor + 1) % blocks;
+    if (++trimChecked >= blocks) {
+      trimPending = false;  // einmal komplett durch, nichts mehr zu tun
+      trimChecked = 0;
+    }
+    if (!blockFree(block) || blockErasedOnFlash(block)) continue;
+
+    xSemaphoreTake(lock, portMAX_DELAY);
+    if (block == (uint32_t)cachedBlock) cachedBlock = -1;  // Cache ist sauber (dirty == false), nur verwerfen
+    esp_partition_erase_range(part, block * ERASE_SIZE, ERASE_SIZE);
+    xSemaphoreGive(lock);
+    lastTrimMs = millis();
+    return;
+  }
+}
+
 }  // namespace
 
 namespace storage {
@@ -223,6 +320,8 @@ void update() {
     changed = true;
   }
 
+  trimStep(now);
+
   // Automatisch schliessen, wenn eine Weile nichts geschrieben wurde
   if (driveOn && now - driveOnSince >= config::DRIVE_AUTO_CLOSE_MS && idle >= config::DRIVE_AUTO_CLOSE_MS) {
     setDriveEnabled(false);
@@ -247,6 +346,10 @@ bool driveEnabled() {
 
 bool busy() {
   return hostWrites != seenWrites;
+}
+
+void holdTrim(bool hold) {
+  trimHold = hold;
 }
 
 bool takeChanged() {

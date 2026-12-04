@@ -15,6 +15,9 @@ Makropad auf Basis des **Elecrow CrowPanel 1.28" HMI ESP32 Rotary Display**
 | UI | LVGL 8.3.11 + LovyanGFX 1.3 (Elecrows neue Beispiele nutzen Core 3.x/LVGL 9 – bewusst nicht übernommen, da Core 3.x in PlatformIO nur per Community-Fork) |
 | Uhr / WLAN | **vorerst weggelassen** |
 | Ruheanzeige | Bildschirmschoner (einfache Animation), später GIFs |
+| PC-App | **Tauri** (Web-Oberfläche + Rust), Windows + macOS aus einem Projekt, Builds per GitHub Actions. macOS wird nur mitgebaut, getestet später. |
+| Verbindung App ↔ Gerät | **USB-Seriell (CDC)**, zeilenbasiertes JSON-Protokoll. Gerät wird automatisch erkannt. |
+| USB-Laufwerk | bleibt als Notlösung; ausgegraut, solange die App verbunden ist |
 
 ## Hardware-Hinweise
 
@@ -90,10 +93,69 @@ Geplante Modulstruktur:
 11. ✅ Umlaut-Schrift: `tools/make_umlaut_fonts.py` rendert ÄÖÜäöüß aus Montserrat (14/20/28 px) nach
     `src/font_de.c`; alle anderen Zeichen kommen per Fallback aus den eingebauten Schriften.
 
+## Konfigurations-App (Makropad Studio)
+
+Grundsatz: **Alles wird auf dem Gerät gespeichert**, das Makropad funktioniert ohne App.
+Die App hat zwei Betriebsarten:
+1. **Einstellen:** öffnen, konfigurieren, schließen.
+2. **Live-Daten (optional, Schalter):** läuft im Hintergrund (Taskleiste / Menüleiste, optional Autostart) und
+   sendet Lautstärke und aktives Programm. Ohne App: relativer Ring, kein automatischer Profilwechsel.
+
+Funktionen:
+- Makros: anlegen, sortieren, Symbol wählen, Tastenkombination aufnehmen (nur im App-Fenster, kein globaler Tastatur-Hook),
+  Makro testen, runde Vorschau der Makro-Seite
+- GIFs: hochladen (automatisch auf 240×240 zuschneiden/verkleinern, runde Vorschau), löschen, aktivieren/deaktivieren
+- Einstellungen des Geräts
+- Geräteinfo (Firmware, Speicher), Konsole mit den Protokollausgaben des Geräts
+- Sichern/Wiederherstellen der Konfiguration als Datei
+- Später: Profile pro Programm, Firmware-Update über die App, mehrere Makro-Seiten, Makro-Arten (Text, Programm starten),
+  Strg ↔ Cmd je nach System
+
+Sicherheit: keine Treiber, keine Adminrechte, kein Internet, keine Code-Injektion oder Speicherzugriffe auf andere
+Programme → für Anticheat-Systeme unauffällig. App ist unsigniert (SmartScreen / Gatekeeper-Warnung beim ersten Start).
+Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
+
+### Konfiguration auf dem Gerät
+
+- Einstellungen: weiterhin NVS (`src/settings.cpp`)
+- Makros + GIF-Status: Datei `/makropad.json` auf dem FAT-Speicher; fehlt sie, gelten die eingebauten Standard-Makros
+  ```json
+  {"macros": [{"name": "PC sperren", "symbol": "eye_close", "mods": 8, "key": 15}],
+   "gifs": {"disabled": ["alt.gif"]}}
+  ```
+  Symbole als Namen (z. B. `audio`, `image`), das Gerät übersetzt sie in LVGL-Symbole.
+
+### Protokoll (USB-Seriell, 115200, eine JSON-Nachricht pro Zeile)
+
+- Anfrage: `{"id": 1, "cmd": "info"}` → Antwort `{"id": 1, "ok": true, ...}` bzw. `{"id": 1, "ok": false, "error": "..."}`
+- Zeilen, die nicht mit `{` beginnen, sind Protokollausgaben (Konsole der App)
+- Befehle: `info`, `ping`, `get_settings`, `set_settings`, `get_macros`, `set_macros`, `run_macro`,
+  `list_gifs`, `set_gif`, `delete`, `upload_begin` / `upload_chunk` (Base64) / `upload_end`, `read` (Datei in Teilen)
+- Später (Live): `live` mit `volume`, `muted`, `app`
+- Die App gilt als verbunden, solange innerhalb von 5 s eine Nachricht kommt (`ping` alle 2 s);
+  dann ist das USB-Laufwerk ausgegraut bzw. wird geschlossen.
+- Port mit **DTR und RTS an** öffnen. Eine bestimmte DTR/RTS-Folge startet den Bootloader (USBCDC), das normale Öffnen nicht.
+- Gerät erkennen: USB-Produktname „Makropad“, sonst Espressif-VID 0x303A.
+- Uploads: `upload_chunk` mit max. `chunk_max` Bytes (aus `info`, 4096) als Base64; nach jeder Antwort den nächsten Block senden
+  (Empfangspuffer 16 KB, eine Zeile max. 8 KB).
+- Fehlercodes (Englisch, die App übersetzt): `bad_json`, `unknown_cmd`, `bad_request`, `storage_unavailable`, `save_failed`,
+  `macro_count`, `macro_name`, `macro_symbol`, `macro_key`, `bad_index`, `bad_name`, `bad_size`, `no_space`, `not_found`,
+  `io_error`, `no_upload`, `bad_data`, `incomplete`
+- Firmware: `src/applink.cpp` (Protokoll), `src/devconfig.cpp` (Datei), Testwerkzeug `tools/makropad_cli.py`
+
+### Reihenfolge
+
+1. ✅ Firmware: Konfigurationsdatei (Makros, GIF an/aus) + Protokoll, Laufwerk sperren bei verbundener App; Upload ca. 70 KB/s (Blöcke überlappend, freie Flash-Blöcke werden im Hintergrund vorab gelöscht, Fortschritt auf dem Display)
+2. App-Grundgerüst (Tauri): Gerät finden/verbinden, Einstellungen, Makro-Editor mit Aufnahme und Vorschau
+3. GIF-Verwaltung: hochladen mit Umwandlung, löschen, an/aus
+4. Live-Betrieb: Hintergrundmodus, Autostart, Lautstärke in %, Profile pro Programm
+5. Verteilung: GitHub-Actions-Builds für Windows + macOS, danach Firmware-Update über die App
+
+Voraussetzung für die App: Rust + Node.js auf dem Entwicklungs-PC (Installation erst nach Rückfrage).
+
 ## Später
 
-- macOS-Unterstützung (Medientasten funktionieren bereits; Makro-Tastenkombis Strg → Cmd)
-- **Konfigurations-App für den PC** (geplant): Makros anlegen, Einstellungen, evtl. GIF-Übertragung über USB-Seriell
+- macOS-Unterstützung testen (Medientasten funktionieren bereits; Makro-Tastenkombis Strg → Cmd)
 - Optional: Uhr (WLAN/NTP oder vom PC), Bluetooth, Gehäuse
 
 ## Arbeitsweise
@@ -103,4 +165,5 @@ Geplante Modulstruktur:
 - Falls das Board beim Flashen nicht erkannt wird: BOOT gedrückt halten und USB einstecken bzw. RESET drücken.
 - Jeden funktionierenden Stand per Git sichern (Repo: github.com/hschoofs/Makropad).
 - Serieller Monitor: Systeminfos erscheinen beim Verbinden und auf Eingabe von `i`.
+  Läuft die App, belegt sie den Port; in der App „Verbindung trennen“, dann geht der Monitor wieder.
 - Texte mit Umlauten: Schriften `font_de_14/20/28` (`include/font_de.h`) statt `lv_font_montserrat_N` verwenden.

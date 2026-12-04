@@ -24,6 +24,8 @@ bool driveEnabled();
 bool busy();
 // true, wenn der PC seit dem letzten Aufruf Dateien geaendert hat (setzt sich zurueck)
 bool takeChanged();
+// Waehrend die App eine Datei schreibt, keine freien Bloecke im Hintergrund loeschen
+void holdTrim(bool hold);
 
 // FatFs-Pfad zu einem Pfad auf dem Laufwerk, z. B. "/" -> "0:/"
 String path(const char *relative);

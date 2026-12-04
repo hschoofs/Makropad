@@ -20,6 +20,7 @@ void wake();              // nur aufwecken, aktuellen Modus anzeigen
 void onRotate(int steps, const char *symbol, const char *text);  // Markierung bewegen
 void onAction(const char *symbol, const char *text);             // in Modusfarbe
 void onMute();                                                    // in Rot
+void onTransfer(int percent);  // Datei-Uebertragung der App: Fortschritt, haelt den Bildschirmschoner fern
 
 // Einstellungsseite (USB-Laufwerk); schliesst nach config::SETTINGS_TIMEOUT_MS ohne Bedienung
 bool settingsOpen();
@@ -38,6 +39,7 @@ void closeMacros();
 void macrosRotate(int delta);    // Auswahl wechseln
 int macrosSelected();            // aktuell ausgewaehltes Makro
 int macrosHitTest(int x, int y);  // Taste an dieser Stelle (waehlt sie aus) oder -1
-void macroExecuted(int index);   // Rueckmeldung "Ausgefuehrt" anzeigen
+void macroExecuted(int index);
+void reloadMacros();             // nach Aenderung der Makros (App) neu aufbauen   // Rueckmeldung "Ausgefuehrt" anzeigen
 
 }  // namespace ui

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include <ArduinoJson.h>
 
 // Einstellungen: Werte, Anzeige-Texte, Aenderung und dauerhafte Speicherung (NVS).
 // Aenderungen wirken sofort (Helligkeit, LEDs, USB-Laufwerk ...).
@@ -44,5 +45,11 @@ void toggle(int item);
 void adjust(int item, int delta);
 // Geaenderte Werte dauerhaft speichern
 void save();
+
+// ---------- Austausch mit der PC-App ----------
+// Werte + Auswahllisten (Zeiten in Sekunden, 0 = aus)
+void toJson(JsonObject out);
+// Nur die enthaltenen Werte aendern, anwenden und speichern; Zeiten werden auf die naechste Stufe gerundet
+void fromJson(JsonObjectConst in);
 
 }  // namespace settings

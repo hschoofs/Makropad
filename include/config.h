@@ -6,6 +6,15 @@
 // Zentrale Einstellungen
 namespace config {
 
+// --- Firmware / PC-App ---
+constexpr const char *FIRMWARE_VERSION = "0.6.0";
+constexpr int PROTOCOL_VERSION = 1;
+// App gilt als getrennt, wenn so lange keine Nachricht kam (die App sendet alle 2 s "ping")
+constexpr uint32_t APP_TIMEOUT_MS = 5000;
+// Makros und GIF-Status (auf dem FAT-Speicher); fehlt die Datei, gelten die Standard-Makros
+constexpr const char *CONFIG_FILE = "/makropad.json";
+constexpr int MACRO_MAX = 8;
+
 // --- Drehgeber ---
 // Drehrichtung umkehren, falls rechts/links vertauscht sind
 constexpr bool ENCODER_REVERSE = false;

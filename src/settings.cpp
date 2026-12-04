@@ -7,6 +7,7 @@
 #include "display.h"
 #include "gifs.h"
 #include "leds.h"
+#include "applink.h"
 #include "storage.h"
 
 namespace {
@@ -31,6 +32,28 @@ Preferences prefs;
 
 int clampInt(int v, int lo, int hi) {
   return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// Index der Stufe, die am naechsten an 'seconds' liegt (0 = aus passt nur genau)
+int nearestIndex(const uint32_t *delaysMs, int count, uint32_t seconds) {
+  int best = 0;
+  uint32_t bestDiff = UINT32_MAX;
+  for (int i = 0; i < count; ++i) {
+    const uint32_t s = delaysMs[i] / 1000;
+    if ((s == 0) != (seconds == 0)) continue;
+    const uint32_t diff = s > seconds ? s - seconds : seconds - s;
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = i;
+    }
+  }
+  return best;
+}
+
+void addOptions(JsonArray out, const uint32_t *delaysMs, int count) {
+  for (int i = 0; i < count; ++i) {
+    out.add(delaysMs[i] / 1000);
+  }
 }
 
 }  // namespace
@@ -102,7 +125,9 @@ bool isToggle(int item) {
 
 String valueText(int item) {
   switch (item) {
-    case USB_DRIVE: return storage::driveEnabled() ? "An" : "Aus";
+    case USB_DRIVE:
+      if (applink::appConnected()) return "Gesperrt";
+      return storage::driveEnabled() ? "An" : "Aus";
     case BRIGHTNESS: return String(values.brightness) + " %";
     case LEDS: return values.ledLevel == 0 ? String("Aus") : String(values.ledLevel) + " %";
     case SCREENSAVER: return SAVER_TEXTS[values.saverIndex];
@@ -135,6 +160,7 @@ int valuePercent(int item) {
 String detailText(int item) {
   switch (item) {
     case USB_DRIVE: {
+      if (applink::appConnected()) return "App verbunden";
       char text[48];
       snprintf(text, sizeof(text), "%d GIFs, %.1f MB frei", gifs::count(), storage::freeKB() / 1024.0f);
       return text;
@@ -150,7 +176,9 @@ String detailText(int item) {
 void toggle(int item) {
   switch (item) {
     case USB_DRIVE:
-      storage::setDriveEnabled(!storage::driveEnabled());
+      if (!applink::appConnected()) {  // App und Laufwerk duerfen nicht gleichzeitig schreiben
+        storage::setDriveEnabled(!storage::driveEnabled());
+      }
       break;
     case SCROLL_DIRECTION:
       values.scrollReverse = !values.scrollReverse;
@@ -192,6 +220,39 @@ void save() {
   prefs.putBool("scrollrev", values.scrollReverse);
   prefs.end();
   unsaved = false;
+}
+
+void toJson(JsonObject out) {
+  out["brightness"] = values.brightness;
+  out["brightness_min"] = BRIGHTNESS_MIN;
+  out["leds"] = values.ledLevel;
+  out["screensaver_s"] = SAVER_DELAYS_MS[values.saverIndex] / 1000;
+  addOptions(out["screensaver_options_s"].to<JsonArray>(), SAVER_DELAYS_MS, SAVER_COUNT);
+  out["sleep_s"] = SLEEP_DELAYS_MS[values.sleepIndex] / 1000;
+  addOptions(out["sleep_options_s"].to<JsonArray>(), SLEEP_DELAYS_MS, SLEEP_COUNT);
+  out["scroll_reverse"] = values.scrollReverse;
+}
+
+void fromJson(JsonObjectConst in) {
+  if (in["brightness"].is<int>()) {
+    values.brightness = clampInt(in["brightness"].as<int>(), BRIGHTNESS_MIN, 100);
+    display::setBrightness(values.brightness);
+  }
+  if (in["leds"].is<int>()) {
+    values.ledLevel = clampInt(in["leds"].as<int>(), 0, 100);
+    leds::refresh();
+  }
+  if (in["screensaver_s"].is<uint32_t>()) {
+    values.saverIndex = nearestIndex(SAVER_DELAYS_MS, SAVER_COUNT, in["screensaver_s"].as<uint32_t>());
+  }
+  if (in["sleep_s"].is<uint32_t>()) {
+    values.sleepIndex = nearestIndex(SLEEP_DELAYS_MS, SLEEP_COUNT, in["sleep_s"].as<uint32_t>());
+  }
+  if (in["scroll_reverse"].is<bool>()) {
+    values.scrollReverse = in["scroll_reverse"].as<bool>();
+  }
+  unsaved = true;
+  save();
 }
 
 }  // namespace settings
