@@ -6,10 +6,15 @@
 //! Ein Hintergrund-Thread sucht das Geraet, verbindet sich, liest alle Zeilen, schickt alle 2 s
 //! ein "ping" (sonst gibt das Geraet nach 5 s das USB-Laufwerk wieder frei) und verbindet nach
 //! einer Unterbrechung (z. B. Flashen) automatisch neu.
+//!
+//! Lesen und Schreiben erledigt nur dieser eine Thread, abwechselnd und in kleinen Stuecken.
+//! Unter Windows laufen Lese- und Schreibzugriffe auf denselben Port nacheinander: wuerde ein
+//! anderer Thread einen grossen Block schreiben, koennte waehrenddessen niemand die Antworten
+//! abholen - Geraet und App warteten dann gegenseitig aufeinander.
 
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -20,7 +25,14 @@ use tauri::{AppHandle, Emitter};
 
 const ESPRESSIF_VID: u16 = 0x303A;
 const BAUD_RATE: u32 = 115_200;
-const READ_TIMEOUT: Duration = Duration::from_millis(50);
+/// Lesen: kurz, damit zwischen zwei Lesevorgaengen ausstehende Daten geschrieben werden
+const IO_TIMEOUT: Duration = Duration::from_millis(5);
+/// Schreiben: lang. Laeuft ein Schreibvorgang unter Windows ab, ist unklar, wie viel davon schon
+/// gesendet wurde (erneutes Senden verdoppelt Bytes). Das Geraet nimmt Daten zuegig an, nur
+/// waehrend es den Flash beschreibt, kurz nicht.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
+/// So viel wird am Stueck geschrieben, bevor wieder gelesen wird
+const WRITE_SLICE: usize = 1024;
 const SCAN_INTERVAL: Duration = Duration::from_millis(1500);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
 const PING_INTERVAL: Duration = Duration::from_secs(2);
@@ -54,18 +66,24 @@ pub struct Status {
 
 pub struct Device {
     app: AppHandle,
-    writer: Mutex<Option<Box<dyn serialport::SerialPort>>>,
+    /// Ausgehende Daten; der Hintergrund-Thread schreibt sie
+    outbox: Mutex<VecDeque<u8>>,
+    port_open: AtomicBool,
     pending: Mutex<HashMap<u64, mpsc::Sender<Value>>>,
     next_id: AtomicU64,
     status: Mutex<Status>,
     paused: AtomicBool,
 }
 
+/// Wartet auf die Antwort einer mit send() gestellten Anfrage
+pub type Pending = (u64, mpsc::Receiver<Value>);
+
 impl Device {
     pub fn start(app: AppHandle) -> Arc<Device> {
         let device = Arc::new(Device {
             app,
-            writer: Mutex::new(None),
+            outbox: Mutex::new(VecDeque::new()),
+            port_open: AtomicBool::new(false),
             pending: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             status: Mutex::new(Status { state: State::Searching, port: None, info: None, error: None }),
@@ -87,12 +105,12 @@ impl Device {
     /// Anfrage senden und auf die Antwort warten. Fehler: Fehlercode des Geraets oder
     /// "not_connected" / "timeout" / "write_failed".
     pub fn request(&self, cmd: &str, params: Value, timeout: Duration) -> Result<Value, String> {
-        let rx = self.send(cmd, params)?;
-        self.wait(rx, timeout)
+        let pending = self.send(cmd, params)?;
+        self.wait(pending, timeout)
     }
 
     /// Anfrage senden, ohne zu warten (fuer ueberlappende Upload-Bloecke)
-    pub fn send(&self, cmd: &str, params: Value) -> Result<(u64, mpsc::Receiver<Value>), String> {
+    pub fn send(&self, cmd: &str, params: Value) -> Result<Pending, String> {
         if self.status.lock().unwrap().state != State::Connected {
             return Err("not_connected".into());
         }
@@ -113,7 +131,7 @@ impl Device {
         Ok((id, rx))
     }
 
-    pub fn wait(&self, (id, rx): (u64, mpsc::Receiver<Value>), timeout: Duration) -> Result<Value, String> {
+    pub fn wait(&self, (id, rx): Pending, timeout: Duration) -> Result<Value, String> {
         match rx.recv_timeout(timeout) {
             Ok(res) => {
                 if res.get("ok").and_then(Value::as_bool) == Some(true) {
@@ -131,17 +149,39 @@ impl Device {
         }
     }
 
-    fn write_line(&self, msg: &Value) -> std::io::Result<()> {
+    /// Zeile in die Warteschlange legen; geschrieben wird im Hintergrund-Thread
+    fn write_line(&self, msg: &Value) -> Result<(), ()> {
+        if !self.port_open.load(Ordering::SeqCst) {
+            return Err(());
+        }
         let mut line = msg.to_string();
         line.push('\n');
-        let mut guard = self.writer.lock().unwrap();
-        match guard.as_mut() {
-            Some(port) => {
-                port.write_all(line.as_bytes())?;
-                port.flush()
-            }
-            None => Err(std::io::Error::new(ErrorKind::NotConnected, "kein Port")),
+        self.outbox.lock().unwrap().extend(line.as_bytes());
+        Ok(())
+    }
+
+    /// Ein Stueck aus der Warteschlange schreiben. Was der Port nicht angenommen hat, bleibt vorne stehen.
+    fn write_pending(&self, port: &mut Box<dyn serialport::SerialPort>) -> std::io::Result<()> {
+        let slice: Vec<u8> = {
+            let mut outbox = self.outbox.lock().unwrap();
+            let n = outbox.len().min(WRITE_SLICE);
+            outbox.drain(..n).collect()
+        };
+        if slice.is_empty() {
+            return Ok(());
         }
+        port.set_timeout(WRITE_TIMEOUT)?;
+        let result = port.write(&slice);
+        port.set_timeout(IO_TIMEOUT)?;
+        // Auch eine Zeitueberschreitung ist ein Fehler: die Verbindung wird neu aufgebaut
+        let written = result?;
+        if written < slice.len() {
+            let mut outbox = self.outbox.lock().unwrap();
+            for &b in slice[written..].iter().rev() {
+                outbox.push_front(b);
+            }
+        }
+        Ok(())
     }
 
     fn set_status(&self, state: State, port: Option<String>, info: Option<Value>, error: Option<String>) {
@@ -189,7 +229,7 @@ impl Device {
 
     /// Eine Verbindung vom Oeffnen bis zum Ende
     fn session(&self, name: &str) -> SessionEnd {
-        let mut port = match serialport::new(name, BAUD_RATE).timeout(READ_TIMEOUT).dtr_on_open(true).open() {
+        let mut port = match serialport::new(name, BAUD_RATE).timeout(IO_TIMEOUT).dtr_on_open(true).open() {
             Ok(p) => p,
             Err(e) => return SessionEnd::Busy(format!("{name} ist belegt ({e}). Serieller Monitor offen?")),
         };
@@ -197,11 +237,8 @@ impl Device {
         // das einfache Einschalten nicht.)
         let _ = port.write_data_terminal_ready(true);
         let _ = port.write_request_to_send(true);
-        let writer = match port.try_clone() {
-            Ok(w) => w,
-            Err(e) => return SessionEnd::Busy(format!("{name}: {e}")),
-        };
-        *self.writer.lock().unwrap() = Some(writer);
+        self.outbox.lock().unwrap().clear();
+        self.port_open.store(true, Ordering::SeqCst);
         self.set_status(State::Connecting, Some(name.to_string()), None, None);
         let _ = self.write_line(&json!({"id": HANDSHAKE_ID, "cmd": "info"}));
 
@@ -214,6 +251,9 @@ impl Device {
         let end = loop {
             if self.paused.load(Ordering::SeqCst) {
                 break SessionEnd::Paused;
+            }
+            if self.write_pending(&mut port).is_err() {
+                break SessionEnd::Lost;
             }
             match port.read(&mut chunk) {
                 Ok(0) => {}
@@ -238,15 +278,16 @@ impl Device {
             if connected && last_ping.elapsed() >= PING_INTERVAL {
                 last_ping = Instant::now();
                 let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-                if self.write_line(&json!({"id": id, "cmd": "ping"})).is_err() {
-                    break SessionEnd::Lost;
-                }
+                let _ = self.write_line(&json!({"id": id, "cmd": "ping"}));
             }
         };
 
         // Aufraeumen: Port freigeben, offene Anfragen verwerfen (Sender fallen weg -> "not_connected")
-        *self.writer.lock().unwrap() = None;
+        self.port_open.store(false, Ordering::SeqCst);
+        self.outbox.lock().unwrap().clear();
         self.pending.lock().unwrap().clear();
+        let _ = port.flush();
+        drop(port);
         if connected {
             let _ = self.app.emit("device-log", "— Verbindung getrennt —".to_string());
         }

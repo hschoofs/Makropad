@@ -2,6 +2,7 @@
 #include <esp_ota_ops.h>
 
 #include "config.h"
+#include "out.h"
 #include "display.h"
 #include "gifs.h"
 #include "hid.h"
@@ -28,32 +29,32 @@ static Mode mode = Mode::Volume;
 static bool touchOk = false;
 
 static void printSystemInfo() {
-  Serial.println();
-  Serial.printf("=== Makropad %s ===\n", config::FIRMWARE_VERSION);
-  Serial.printf("Chip:     %s Rev %d, %d Kerne, %lu MHz\n", ESP.getChipModel(), ESP.getChipRevision(),
+  out::println();
+  out::printf("=== Makropad %s ===\n", config::FIRMWARE_VERSION);
+  out::printf("Chip:     %s Rev %d, %d Kerne, %lu MHz\n", ESP.getChipModel(), ESP.getChipRevision(),
                 ESP.getChipCores(), (unsigned long)ESP.getCpuFreqMHz());
-  Serial.printf("Flash:    %lu MB\n", (unsigned long)(ESP.getFlashChipSize() / (1024 * 1024)));
-  Serial.printf("PSRAM:    %lu KB (frei: %lu KB)\n", (unsigned long)(ESP.getPsramSize() / 1024),
+  out::printf("Flash:    %lu MB\n", (unsigned long)(ESP.getFlashChipSize() / (1024 * 1024)));
+  out::printf("PSRAM:    %lu KB (frei: %lu KB)\n", (unsigned long)(ESP.getPsramSize() / 1024),
                 (unsigned long)(ESP.getFreePsram() / 1024));
-  Serial.printf("Heap:     %lu KB frei\n", (unsigned long)(ESP.getFreeHeap() / 1024));
+  out::printf("Heap:     %lu KB frei\n", (unsigned long)(ESP.getFreeHeap() / 1024));
   // getFreeSketchSpace() setzt eine OTA-Partition voraus; wir haben nur "factory"
   const esp_partition_t *app = esp_ota_get_running_partition();
-  Serial.printf("Sketch:   %lu KB von %lu KB\n", (unsigned long)(ESP.getSketchSize() / 1024),
+  out::printf("Sketch:   %lu KB von %lu KB\n", (unsigned long)(ESP.getSketchSize() / 1024),
                 (unsigned long)(app->size / 1024));
 
   if (storage::mounted()) {
-    Serial.printf("Laufwerk: %lu KB gesamt, %lu KB frei\n", (unsigned long)storage::totalKB(),
+    out::printf("Laufwerk: %lu KB gesamt, %lu KB frei\n", (unsigned long)storage::totalKB(),
                   (unsigned long)storage::freeKB());
   } else {
-    Serial.println("Laufwerk: FEHLER beim Einbinden");
+    out::println("Laufwerk: FEHLER beim Einbinden");
   }
-  Serial.printf("GIFs:     %d\n", gifs::count());
-  Serial.printf("Taster:   %s\n", input::buttonRawPressed() ? "gedrueckt" : "offen");
-  Serial.printf("Touch:    %s\n", touchOk ? "OK" : "FEHLER (Controller antwortet nicht)");
-  Serial.printf("Modus:    %s\n", modeInfo(mode).name);
-  Serial.printf("Makros:   %d\n", macros::count());
-  Serial.printf("App:      %s\n", applink::appConnected() ? "verbunden" : "nicht verbunden");
-  Serial.println();
+  out::printf("GIFs:     %d\n", gifs::count());
+  out::printf("Taster:   %s\n", input::buttonRawPressed() ? "gedrueckt" : "offen");
+  out::printf("Touch:    %s\n", touchOk ? "OK" : "FEHLER (Controller antwortet nicht)");
+  out::printf("Modus:    %s\n", modeInfo(mode).name);
+  out::printf("Makros:   %d\n", macros::count());
+  out::printf("App:      %s\n", applink::appConnected() ? "verbunden" : "nicht verbunden");
+  out::println();
 }
 
 // Beschleunigungsstufe abhaengig von der Drehgeschwindigkeit: 0 = langsam, 1 = zuegig, 2 = schnell
@@ -88,14 +89,14 @@ static void runMacro(int index) {
   macros::run(index);
   ui::macroExecuted(index);
   leds::onColor(config::MACRO_COLOR);
-  Serial.printf("[%7lu] Makro: %s\n", millis(), macros::get(index).name.c_str());
+  out::printf("[%7lu] Makro: %s\n", millis(), macros::get(index).name.c_str());
 }
 
 static void setMode(Mode m) {
   mode = m;
   ui::setMode(m);
   leds::onMode(modeInfo(m).color);
-  Serial.printf("[%7lu] Modus: %s\n", millis(), modeInfo(m).name);
+  out::printf("[%7lu] Modus: %s\n", millis(), modeInfo(m).name);
 }
 
 static void handleRotate(int8_t delta) {
@@ -106,7 +107,7 @@ static void handleRotate(int8_t delta) {
       hid::volume(steps);
       ui::onRotate(steps, steps > 0 ? LV_SYMBOL_VOLUME_MAX : LV_SYMBOL_VOLUME_MID, steps > 0 ? "Lauter" : "Leiser");
       leds::onRotate(steps);
-      Serial.printf("[%7lu] %s x%d\n", t, steps > 0 ? "Lauter" : "Leiser", abs(steps));
+      out::printf("[%7lu] %s x%d\n", t, steps > 0 ? "Lauter" : "Leiser", abs(steps));
       break;
     }
     case Mode::Scroll: {
@@ -115,7 +116,7 @@ static void handleRotate(int8_t delta) {
       hid::scroll(down);
       ui::onRotate(steps, down > 0 ? LV_SYMBOL_DOWN : LV_SYMBOL_UP, down > 0 ? "Runter" : "Hoch");
       leds::onRotate(steps);
-      Serial.printf("[%7lu] Scrollen %s x%d\n", t, down > 0 ? "runter" : "hoch", abs(steps));
+      out::printf("[%7lu] Scrollen %s x%d\n", t, down > 0 ? "runter" : "hoch", abs(steps));
       break;
     }
     case Mode::Zoom: {
@@ -124,7 +125,7 @@ static void handleRotate(int8_t delta) {
       hid::zoom(in);
       ui::onRotate(delta, in > 0 ? LV_SYMBOL_PLUS : LV_SYMBOL_MINUS, in > 0 ? "Zoom +" : "Zoom -");
       leds::onRotate(delta);
-      Serial.printf("[%7lu] Zoom %s\n", t, in > 0 ? "+" : "-");
+      out::printf("[%7lu] Zoom %s\n", t, in > 0 ? "+" : "-");
       break;
     }
   }
@@ -169,25 +170,25 @@ static void handleEvent(const InputEvent &ev) {
         hid::zoomReset();
         ui::onAction(LV_SYMBOL_REFRESH, "Zoom 100%");
         leds::onAction();
-        Serial.printf("[%7lu] Zoom zuruecksetzen\n", t);
+        out::printf("[%7lu] Zoom zuruecksetzen\n", t);
       } else {
         hid::mute();
         ui::onMute();
         leds::onMute();
-        Serial.printf("[%7lu] Stumm umschalten\n", t);
+        out::printf("[%7lu] Stumm umschalten\n", t);
       }
       break;
     case InputEventType::DoubleClick:
       hid::playPause();
       ui::onAction(LV_SYMBOL_PLAY, "Play/Pause");
       leds::onAction();
-      Serial.printf("[%7lu] Play/Pause\n", t);
+      out::printf("[%7lu] Play/Pause\n", t);
       break;
     case InputEventType::LongPress:
       hid::nextTrack();
       ui::onAction(LV_SYMBOL_NEXT, "Weiter");
       leds::onAction();
-      Serial.printf("[%7lu] Naechster Titel\n", t);
+      out::printf("[%7lu] Naechster Titel\n", t);
       break;
   }
 }
@@ -273,7 +274,7 @@ void loop() {
   // Nach einem Reset meldet sich USB neu an, der Monitor verbindet sich erst spaeter.
   // Darum die Infos ausgeben, sobald ein Monitor verbunden ist, und erneut bei Eingabe von 'i'.
   static bool wasConnected = false;
-  const bool connected = (bool)Serial;
+  const bool connected = out::hostConnected();
   if (connected && !wasConnected) {
     delay(100);
     printSystemInfo();
@@ -298,7 +299,7 @@ void loop() {
   if (storage::takeChanged()) {
     gifs::scan();
     ui::reloadScreensaver();
-    Serial.printf("[%7lu] Laufwerk geaendert, %d GIFs\n", millis(), gifs::count());
+    out::printf("[%7lu] Laufwerk geaendert, %d GIFs\n", millis(), gifs::count());
   }
 
   ui::update();

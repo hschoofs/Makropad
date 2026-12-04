@@ -147,7 +147,8 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 
 1. ✅ Firmware: Konfigurationsdatei (Makros, GIF an/aus) + Protokoll, Laufwerk sperren bei verbundener App; Upload ca. 70 KB/s (Blöcke überlappend, freie Flash-Blöcke werden im Hintergrund vorab gelöscht, Fortschritt auf dem Display)
 2. ✅ App-Grundgerüst (Tauri, Ordner `app/`): Gerät finden/verbinden, Einstellungen, Makro-Editor mit Aufnahme und Vorschau, Konsole
-3. GIF-Verwaltung: hochladen mit Umwandlung, löschen, an/aus
+3. ✅ GIF-Verwaltung: hochladen mit Umwandlung (Rust `gifconv.rs`: 240×240 Füllen/Einpassen, nur geänderte Bereiche pro Frame, bei Übergröße jedes zweite Bild weglassen), Vorschau (auf der Festplatte zwischengespeichert), löschen, an/aus.
+   Serielle Ausgaben der Firmware laufen über `out::` mit Zeitlimit (`Serial.write()` hängt sonst, wenn der PC nicht liest); die App liest und schreibt in einem einzigen Thread (Windows arbeitet Lese- und Schreibzugriffe auf einen Port nacheinander ab) und schreibt mit langem Zeitlimit (ein abgelaufener Schreibvorgang verdoppelte Bytes).
 4. Live-Betrieb: Hintergrundmodus, Autostart, Lautstärke in %, Profile pro Programm
 5. Verteilung: GitHub-Actions-Builds für Windows + macOS, danach Firmware-Update über die App
 

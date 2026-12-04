@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 
 #include "config.h"
+#include "out.h"
 #include "ff.h"
 #include "gifs.h"
 #include "macros.h"
@@ -15,7 +16,7 @@ void load() {
   if (!storage::mounted()) return;
   FIL f;
   if (f_open(&f, storage::path(config::CONFIG_FILE).c_str(), FA_READ) != FR_OK) {
-    Serial.println("Konfiguration: keine Datei, Standardwerte");
+    out::println("Konfiguration: keine Datei, Standardwerte");
     return;
   }
   const size_t size = f_size(&f);
@@ -32,15 +33,15 @@ void load() {
 
   JsonDocument doc;
   if (!ok || deserializeJson(doc, text) != DeserializationError::Ok) {
-    Serial.println("Konfiguration: Datei defekt, Standardwerte");
+    out::println("Konfiguration: Datei defekt, Standardwerte");
     return;
   }
   const char *error = nullptr;
   if (doc["macros"].is<JsonArrayConst>() && !macros::fromJson(doc["macros"].as<JsonArrayConst>(), error)) {
-    Serial.printf("Konfiguration: Makros ungueltig (%s), Standard-Makros\n", error);
+    out::printf("Konfiguration: Makros ungueltig (%s), Standard-Makros\n", error);
   }
   gifs::setDisabled(doc["gifs"]["disabled"].as<JsonArrayConst>());
-  Serial.printf("Konfiguration geladen: %d Makros\n", macros::count());
+  out::printf("Konfiguration geladen: %d Makros\n", macros::count());
 }
 
 bool save() {

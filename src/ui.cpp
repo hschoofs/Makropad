@@ -4,6 +4,7 @@
 #include <lvgl.h>
 
 #include "config.h"
+#include "out.h"
 #include "display.h"
 #include "font_de.h"
 #include "gifs.h"
@@ -162,10 +163,10 @@ bool startGif() {
     lv_gif_set_src(gifObj, &gifDsc);
     if (reinterpret_cast<lv_gif_t *>(gifObj)->gif != nullptr) {
       lv_obj_center(gifObj);
-      Serial.printf("GIF: %s (%u KB)\n", name, (unsigned)(size / 1024));
+      out::printf("GIF: %s (%u KB)\n", name, (unsigned)(size / 1024));
       return true;
     }
-    Serial.printf("GIF: %s ist ungueltig, uebersprungen\n", name);
+    out::printf("GIF: %s ist ungueltig, uebersprungen\n", name);
     lv_obj_del(gifObj);
     gifObj = nullptr;
   }

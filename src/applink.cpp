@@ -5,6 +5,7 @@
 #include <mbedtls/base64.h>
 
 #include "config.h"
+#include "out.h"
 #include "devconfig.h"
 #include "ff.h"
 #include "gifs.h"
@@ -212,7 +213,7 @@ const char *cmdUploadEnd(JsonObjectConst, JsonObject) {
     return "io_error";
   }
   const uint32_t ms = max<uint32_t>(1, millis() - upload.startedAt);
-  Serial.printf("[%7lu] GIF hochgeladen: %s (%lu KB in %lu ms, Verarbeitung %lu ms, davon Flash %lu ms)\n",
+  out::printf("[%7lu] GIF hochgeladen: %s (%lu KB in %lu ms, Verarbeitung %lu ms, davon Flash %lu ms)\n",
                 millis(), upload.name.c_str(), (unsigned long)(upload.size / 1024), (unsigned long)ms,
                 (unsigned long)(upload.processUs / 1000), (unsigned long)(upload.flashUs / 1000));
   gifsChanged();
@@ -270,13 +271,13 @@ void onConnect() {
   connected = true;
   // App und PC-Laufwerk duerfen nicht gleichzeitig schreiben
   storage::setDriveEnabled(false);
-  Serial.printf("[%7lu] App verbunden\n", millis());
+  out::printf("[%7lu] App verbunden\n", millis());
 }
 
 void onDisconnect() {
   connected = false;
   abortUpload();
-  Serial.printf("[%7lu] App getrennt\n", millis());
+  out::printf("[%7lu] App getrennt\n", millis());
 }
 
 void handleLine(const String &text) {
@@ -309,8 +310,13 @@ void handleLine(const String &text) {
     res["ok"] = error == nullptr;
     if (error) res["error"] = error;
   }
-  serializeJson(res, Serial);
-  Serial.println();
+  // Erst komplett aufbauen, dann mit Zeitlimit senden (Serial.write() kann sonst ewig warten)
+  static String reply;
+  reply = "";
+  serializeJson(res, reply);
+  reply += '\n';
+  // Liest der PC nicht, wird die Antwort verworfen; die App meldet dann eine Zeitueberschreitung
+  out::write(reply.c_str(), reply.length());
   if (measure && upload.active) upload.processUs += micros() - t0;
 }
 

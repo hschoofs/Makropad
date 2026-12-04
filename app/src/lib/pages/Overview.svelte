@@ -63,11 +63,11 @@
         <div class="big"><Icon name="keyboard" size={26} /></div>
         <span class="hint">Tastenkombinationen der Makro-Seite bearbeiten →</span>
       </button>
-      <div class="card tile">
+      <button class="card tile link" onclick={() => navigate("gifs")}>
         <div class="card-title">GIFs</div>
         <div class="big">{info.gifs}</div>
-        <span class="hint">im Bildschirmschoner · Verwaltung folgt in Kürze</span>
-      </div>
+        <span class="hint">GIFs für den Bildschirmschoner verwalten →</span>
+      </button>
     </div>
   {/if}
 </div>

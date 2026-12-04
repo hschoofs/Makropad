@@ -4,6 +4,7 @@
   import { device } from "$lib/device.svelte";
   import { toasts } from "$lib/toast.svelte";
   import Console from "$lib/pages/Console.svelte";
+  import Gifs from "$lib/pages/Gifs.svelte";
   import Macros from "$lib/pages/Macros.svelte";
   import Overview from "$lib/pages/Overview.svelte";
   import Settings from "$lib/pages/Settings.svelte";
@@ -13,7 +14,7 @@
   const NAV: { id: PageId; label: string; icon: string; soon?: boolean }[] = [
     { id: "overview", label: "Übersicht", icon: "home" },
     { id: "macros", label: "Makros", icon: "keyboard" },
-    { id: "gifs", label: "GIFs", icon: "image", soon: true },
+    { id: "gifs", label: "GIFs", icon: "image" },
     { id: "settings", label: "Einstellungen", icon: "settings" },
     { id: "console", label: "Konsole", icon: "list" },
   ];
@@ -72,6 +73,8 @@
       <Overview navigate={(p) => (page = p as PageId)} />
     {:else if page === "macros"}
       <Macros />
+    {:else if page === "gifs"}
+      <Gifs />
     {:else if page === "settings"}
       <Settings />
     {:else if page === "console"}
