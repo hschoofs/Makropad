@@ -7,6 +7,7 @@
 #include "hid.h"
 #include "input.h"
 #include "leds.h"
+#include "macros.h"
 #include "mode.h"
 #include "pins.h"
 #include "settings.h"
@@ -16,7 +17,8 @@
 
 // Drehgeber + Taster steuern je nach Modus Lautstaerke, Scrollen oder Zoom per USB-HID,
 // Wischen auf dem Display wechselt den Modus. Das Display zeigt die Aktion an
-// und nach 5 s Ruhe den Bildschirmschoner.
+// und nach einer einstellbaren Ruhezeit den Bildschirmschoner.
+// Nach unten wischen oeffnet die Einstellungen, nach oben wischen die Makro-Seite.
 // Jede Aktion wird zusaetzlich im seriellen Monitor protokolliert.
 // Systeminfos erscheinen, sobald der Monitor verbindet, und auf Eingabe von 'i'.
 
@@ -78,6 +80,13 @@ static int settingsAccel(int8_t delta) {
 }
 
 
+static void runMacro(int index) {
+  macros::run(index);
+  ui::macroExecuted(index);
+  leds::onColor(config::MACRO_COLOR);
+  Serial.printf("[%7lu] Makro: %s\n", millis(), macros::get(index).name);
+}
+
 static void setMode(Mode m) {
   mode = m;
   ui::setMode(m);
@@ -134,6 +143,19 @@ static void handleEvent(const InputEvent &ev) {
     }
   }
 
+  // Makro-Seite: Drehen waehlt, Klick fuehrt aus
+  if (ui::macrosOpen()) {
+    ui::keepAlive();
+    if (ev.type == InputEventType::Rotate) {
+      ui::macrosRotate(ev.delta);
+      return;
+    }
+    if (ev.type == InputEventType::Click) {
+      runMacro(ui::macrosSelected());
+      return;
+    }
+  }
+
   switch (ev.type) {
     case InputEventType::Rotate:
       handleRotate(ev.delta);
@@ -185,6 +207,21 @@ static void handleGesture(touch::Gesture g) {
     return;
   }
 
+  // Makro-Seite: nach unten wischen schliesst, Tippen auf eine Taste fuehrt sie aus
+  if (ui::macrosOpen()) {
+    if (g == touch::Gesture::SwipeDown) {
+      ui::closeMacros();
+    } else if (g == touch::Gesture::Tap) {
+      int16_t x, y;
+      touch::point(x, y);
+      const int index = ui::macrosHitTest(x, y);
+      if (index >= 0) runMacro(index);
+    } else {
+      ui::keepAlive();
+    }
+    return;
+  }
+
   // Im Bildschirmschoner weckt jede Beruehrung nur auf
   if (ui::screensaverActive()) {
     ui::wake();
@@ -203,7 +240,10 @@ static void handleGesture(touch::Gesture g) {
     case touch::Gesture::Tap:
       ui::wake();
       break;
-    default:  // nach oben wischen: noch nicht belegt
+    case touch::Gesture::SwipeUp:
+      ui::openMacros();
+      break;
+    default:
       break;
   }
 }

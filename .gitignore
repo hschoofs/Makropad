@@ -6,3 +6,4 @@
 
 # Erzeugte bzw. eigene GIFs (Test-GIF: tools/make_test_gif.py)
 data/gifs/*.gif
+font_preview.bmp

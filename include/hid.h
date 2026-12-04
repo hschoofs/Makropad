@@ -22,4 +22,8 @@ void zoom(int steps);
 // Zoom zuruecksetzen (Strg + 0)
 void zoomReset();
 
+// Tastenkombination: modifiers = Bits wie im HID-Bericht (1 Strg, 2 Umschalt, 4 Alt, 8 Win),
+// key = HID-Usage-ID (Keyboard Page)
+void combo(uint8_t modifiers, uint8_t key);
+
 }  // namespace hid

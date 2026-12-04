@@ -19,5 +19,6 @@ void onMode(uint32_t color);  // Moduswechsel: neue Farbe, ganzer Ring leuchtet 
 void onRotate(int steps);     // eine LED leuchtet auf und wandert mit der Drehrichtung
 void onMute();                // ganzer Ring blitzt rot
 void onAction();              // ganzer Ring blitzt in der Modusfarbe
+void onColor(uint32_t color);  // ganzer Ring blitzt in einer bestimmten Farbe (z. B. Makro)
 
 }  // namespace leds

@@ -8,14 +8,14 @@ enum class Mode : uint8_t { Volume, Scroll, Zoom };
 constexpr int MODE_COUNT = 3;
 
 struct ModeInfo {
-  const char *name;    // Anzeigename (eingebaute Schrift: keine Umlaute)
+  const char *name;    // Anzeigename (Umlaute erlaubt, Schrift font_de)
   const char *symbol;  // LVGL-Symbol
   uint32_t color;      // Akzentfarbe fuer Display und LEDs
 };
 
 inline const ModeInfo &modeInfo(Mode m) {
   static const ModeInfo INFOS[MODE_COUNT] = {
-      {"Volume", LV_SYMBOL_VOLUME_MAX, 0x2EBD59},
+      {"Lautstärke", LV_SYMBOL_VOLUME_MAX, 0x2EBD59},
       {"Scrollen", LV_SYMBOL_UP LV_SYMBOL_DOWN, 0x8E4EC6},
       {"Zoom", LV_SYMBOL_EYE_OPEN, 0xF76B15},
   };

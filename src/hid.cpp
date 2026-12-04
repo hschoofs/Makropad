@@ -86,4 +86,16 @@ void zoomReset() {
   keyboard.releaseAll();
 }
 
+void combo(uint8_t modifiers, uint8_t key) {
+  for (int bit = 0; bit < 8; ++bit) {
+    if (modifiers & (1 << bit)) {
+      keyboard.pressRaw(0xE0 + bit);  // 0xE0..0xE7 = linke/rechte Modifier-Tasten
+    }
+  }
+  delay(10);  // manche Programme erwarten die Modifier vor der eigentlichen Taste
+  keyboard.pressRaw(key);
+  delay(10);
+  keyboard.releaseAll();
+}
+
 }  // namespace hid

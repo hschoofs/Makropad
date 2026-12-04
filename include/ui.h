@@ -25,9 +25,19 @@ void onMute();                                                    // in Rot
 bool settingsOpen();
 void openSettings();
 void closeSettings();
-void keepAlive();  // Bedienung auf der Einstellungsseite: Timeout neu starten
+void keepAlive();  // Bedienung auf Einstellungs-/Makro-Seite: Timeout neu starten
 void settingsRotate(int delta, int accel);  // Drehen: Einstellung wechseln bzw. Wert aendern (accel: Beschleunigung)
 void settingsClick();               // Klick/Tippen: umschalten bzw. Bearbeiten starten/beenden
 void settingsSwipe(int direction);  // Wischen: vorige/naechste Einstellung
+
+
+// Makro-Seite; schliesst nach config::MACRO_TIMEOUT_MS ohne Bedienung
+bool macrosOpen();
+void openMacros();
+void closeMacros();
+void macrosRotate(int delta);    // Auswahl wechseln
+int macrosSelected();            // aktuell ausgewaehltes Makro
+int macrosHitTest(int x, int y);  // Taste an dieser Stelle (waehlt sie aus) oder -1
+void macroExecuted(int index);   // Rueckmeldung "Ausgefuehrt" anzeigen
 
 }  // namespace ui

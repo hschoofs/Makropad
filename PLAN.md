@@ -70,12 +70,11 @@ Geplante Modulstruktur:
 4. ✅ UI: Display + LVGL, Aktions-Overlay, Bildschirmschoner (drei rotierende Ringe), 5-s-Inaktivitäts-Timer
 5. ✅ LED-Ring: wandernde LED beim Drehen, Aufblitzen bei Stumm (rot) / Play / Weiter, im Bildschirmschoner gedimmt statisch
 6. ✅ Touch + Modi: Wischen links/rechts wechselt Modus, Tippen weckt. Modi (Farbe für Display + LEDs, in `include/mode.h`):
-   - **Volume** (grün): Lauter/Leiser, Klick = Stumm
+   - **Lautstärke** (grün): Lauter/Leiser, Klick = Stumm
    - **Scrollen** (lila): Mausrad, Klick = Stumm
    - **Zoom** (orange): Strg + Ziffernblock-Plus/-Minus, Klick = Strg+0.
      Strg + Mausrad funktionierte unter Windows nicht (kam nur als Scrollen an, auch mit Pausen).
    - Doppelklick/Langdruck überall Play/Pause bzw. Weiter
-   - Eingebaute LVGL-Schrift hat keine Umlaute → Anzeigenamen ohne Umlaute
 7. ✅ GIFs im Bildschirmschoner: LVGL `lv_gif`, Datei wird beim Start des Bildschirmschoners in den PSRAM geladen,
    mehrere GIFs reihum, Fallback auf Ringe. Test-GIF: `tools/make_test_gif.py` (rotierendes Farbrad).
 8. ✅ USB-Laufwerk: GIF-Speicher ist FAT (Partition `storage`), PC sieht ihn als USB-Stick (MSC).
@@ -84,10 +83,15 @@ Geplante Modulstruktur:
 9. ✅ Einstellungsseite (nach unten wischen): USB-Laufwerk, Helligkeit (stufenlos), LEDs (stufenlos, gamma-korrigiert),
    Bildschirmschoner-Zeit, Ruhezustand (Display + LEDs aus), Scrollrichtung. Gespeichert im NVS (`src/settings.cpp`).
    Antippen wertet die eigene Touch-Erkennung aus (LVGL-Klicks liessen sich durch Wischen ausloesen).
+10. ✅ Makro-Seite (nach oben wischen, nach unten wischen schließt): 6 runde Tasten im Kreis, Drehen wählt,
+    Klick oder Antippen führt aus. Makros als Daten in `src/macros.cpp` (Name, Symbol, Modifier, HID-Code):
+    Mikrofon stumm (Win+Alt+K), Bildschirmfoto (Win+Umschalt+S), PC sperren (Win+L),
+    Task-Manager (Strg+Umschalt+Esc), Explorer (Win+E), Desktop zeigen (Win+D).
+11. ✅ Umlaut-Schrift: `tools/make_umlaut_fonts.py` rendert ÄÖÜäöüß aus Montserrat (14/20/28 px) nach
+    `src/font_de.c`; alle anderen Zeichen kommen per Fallback aus den eingebauten Schriften.
 
 ## Später
 
-- Makro-Seite mit Touch-Buttons (z. B. Mikrofon stumm, Screenshot, PC sperren)
 - macOS-Unterstützung (Medientasten funktionieren bereits; Makro-Tastenkombis Strg → Cmd)
 - **Konfigurations-App für den PC** (geplant): Makros anlegen, Einstellungen, evtl. GIF-Übertragung über USB-Seriell
 - Optional: Uhr (WLAN/NTP oder vom PC), Bluetooth, Gehäuse
@@ -99,4 +103,4 @@ Geplante Modulstruktur:
 - Falls das Board beim Flashen nicht erkannt wird: BOOT gedrückt halten und USB einstecken bzw. RESET drücken.
 - Jeden funktionierenden Stand per Git sichern (Repo: github.com/hschoofs/Makropad).
 - Serieller Monitor: Systeminfos erscheinen beim Verbinden und auf Eingabe von `i`.
-- Eingebaute LVGL-Schriften (Montserrat 14/20/28/48) haben keine Umlaute.
+- Texte mit Umlauten: Schriften `font_de_14/20/28` (`include/font_de.h`) statt `lv_font_montserrat_N` verwenden.

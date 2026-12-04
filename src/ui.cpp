@@ -5,7 +5,9 @@
 
 #include "config.h"
 #include "display.h"
+#include "font_de.h"
 #include "gifs.h"
+#include "macros.h"
 #include "settings.h"
 #include "storage.h"
 
@@ -103,7 +105,7 @@ void buildOverlay(lv_obj_t *screen) {
   lv_obj_align(icon, LV_ALIGN_CENTER, 0, -14);
 
   caption = lv_label_create(overlay);
-  lv_obj_set_style_text_font(caption, &lv_font_montserrat_20, 0);
+  lv_obj_set_style_text_font(caption, &font_de_20, 0);
   lv_obj_set_style_text_color(caption, COLOR_TEXT, 0);
   lv_obj_align(caption, LV_ALIGN_CENTER, 0, 40);
 
@@ -265,12 +267,12 @@ void buildSettings(lv_obj_t *screen) {
   setGauge = createArc(settingsPage, RING_SIZE, 10, COLOR_HINT, 0);
   lv_arc_set_rotation(setGauge, GAUGE_ROTATION);
 
-  lv_label_set_text(createText(settingsPage, &lv_font_montserrat_14, COLOR_HINT, -84), "Einstellungen");
-  setSymbol = createText(settingsPage, &lv_font_montserrat_20, COLOR_TEXT, -56);
-  setName = createText(settingsPage, &lv_font_montserrat_20, COLOR_TEXT, -30);
-  setValue = createText(settingsPage, &lv_font_montserrat_28, COLOR_TEXT, 6);
-  setDetail = createText(settingsPage, &lv_font_montserrat_14, COLOR_TEXT, 38);
-  setHint = createText(settingsPage, &lv_font_montserrat_14, COLOR_HINT, 88);
+  lv_label_set_text(createText(settingsPage, &font_de_14, COLOR_HINT, -84), "Einstellungen");
+  setSymbol = createText(settingsPage, &font_de_20, COLOR_TEXT, -56);
+  setName = createText(settingsPage, &font_de_20, COLOR_TEXT, -30);
+  setValue = createText(settingsPage, &font_de_28, COLOR_TEXT, 6);
+  setDetail = createText(settingsPage, &font_de_14, COLOR_TEXT, 38);
+  setHint = createText(settingsPage, &font_de_14, COLOR_HINT, 88);
 
   constexpr int DOT_SIZE = 6;
   constexpr int DOT_GAP = 12;
@@ -331,7 +333,7 @@ void refreshSettings() {
     lv_obj_set_style_bg_color(setDots[d], d == i ? COLOR_TEXT : COLOR_DOT_OFF, 0);
   }
 
-  lv_label_set_text(setHint, editing ? "Drehen, Klick: OK" : (toggle ? "Klick: Umschalten" : "Klick: Aendern"));
+  lv_label_set_text(setHint, editing ? "Drehen, Klick: OK" : (toggle ? "Klick: Umschalten" : "Klick: Ändern"));
 }
 
 void endEditing() {
@@ -339,6 +341,75 @@ void endEditing() {
     editing = false;
     settings::save();
   }
+}
+
+// ---------- Makro-Seite ----------
+// Runde Tasten im Kreis, in der Mitte der Name des ausgewaehlten Makros.
+// Drehen waehlt, Klick fuehrt aus; Tippen auf eine Taste waehlt und fuehrt sofort aus.
+constexpr int MAX_MACROS = 8;
+constexpr int MACRO_BUTTON_SIZE = 46;
+constexpr int MACRO_RING_RADIUS = 84;  // Abstand der Tastenmitten vom Bildschirmmittelpunkt
+constexpr uint32_t MACRO_FEEDBACK_MS = 1200;
+const lv_color_t COLOR_BUTTON = lv_color_hex(0x262626);
+
+lv_obj_t *macroPage;
+lv_obj_t *macroButtons[MAX_MACROS];
+lv_point_t macroPos[MAX_MACROS];  // Tastenmitte relativ zur Bildschirmmitte
+lv_obj_t *macroName;
+lv_obj_t *macroHint;
+int macroCount = 0;
+int macroSelected = 0;
+bool macrosVisible = false;
+uint32_t macroFeedbackAt = 0;  // 0 = keine Rueckmeldung sichtbar
+
+void buildMacros(lv_obj_t *screen) {
+  macroPage = createLayer(screen);
+  lv_obj_set_style_bg_color(macroPage, COLOR_BG, 0);
+  lv_obj_set_style_bg_opa(macroPage, LV_OPA_COVER, 0);
+
+  macroCount = min(macros::count(), MAX_MACROS);
+  for (int i = 0; i < macroCount; ++i) {
+    // gleichmaessig im Kreis, beginnend oben, im Uhrzeigersinn
+    const float angle = -PI / 2 + 2 * PI * i / macroCount;
+    lv_obj_t *btn = lv_obj_create(macroPage);
+    lv_obj_remove_style_all(btn);
+    lv_obj_set_size(btn, MACRO_BUTTON_SIZE, MACRO_BUTTON_SIZE);
+    lv_obj_set_style_radius(btn, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(btn, lv_color_hex(config::MACRO_COLOR), 0);
+    lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    macroPos[i].x = lroundf(MACRO_RING_RADIUS * cosf(angle));
+    macroPos[i].y = lroundf(MACRO_RING_RADIUS * sinf(angle));
+    lv_obj_align(btn, LV_ALIGN_CENTER, macroPos[i].x, macroPos[i].y);
+
+    lv_obj_t *sym = lv_label_create(btn);
+    lv_obj_set_style_text_font(sym, &font_de_20, 0);
+    lv_obj_set_style_text_color(sym, COLOR_TEXT, 0);
+    lv_label_set_text(sym, macros::get(i).symbol);
+    lv_obj_center(sym);
+    macroButtons[i] = btn;
+  }
+
+  macroName = createText(macroPage, &font_de_14, COLOR_TEXT, -8);
+  lv_label_set_long_mode(macroName, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(macroName, 110);
+  lv_obj_align(macroName, LV_ALIGN_CENTER, 0, -8);
+  macroHint = createText(macroPage, &font_de_14, COLOR_HINT, 20);
+
+  lv_obj_add_flag(macroPage, LV_OBJ_FLAG_HIDDEN);
+}
+
+void refreshMacros() {
+  const lv_color_t accent = lv_color_hex(config::MACRO_COLOR);
+  const bool feedback = macroFeedbackAt != 0;
+  for (int i = 0; i < macroCount; ++i) {
+    const bool sel = i == macroSelected;
+    lv_obj_set_style_bg_color(macroButtons[i], sel && feedback ? accent : COLOR_BUTTON, 0);
+    lv_obj_set_style_border_width(macroButtons[i], sel ? 3 : 0, 0);
+  }
+  lv_label_set_text(macroName, macros::get(macroSelected).name);
+  lv_label_set_text(macroHint, feedback ? LV_SYMBOL_OK " Ausgeführt" : "Klick: Ausführen");
+  lv_obj_set_style_text_color(macroHint, feedback ? accent : COLOR_HINT, 0);
 }
 
 }  // namespace
@@ -354,12 +425,24 @@ void begin() {
   buildOverlay(screen);
   buildSaver(screen);
   buildSettings(screen);
+  buildMacros(screen);
   setMode(Mode::Volume);
 }
 
 void update() {
   lv_timer_handler();
   const uint32_t now = millis();
+
+  if (macrosVisible) {
+    if (macroFeedbackAt != 0 && now - macroFeedbackAt >= MACRO_FEEDBACK_MS) {
+      macroFeedbackAt = 0;
+      refreshMacros();
+    }
+    if (now - lastActivity >= config::MACRO_TIMEOUT_MS) {
+      closeMacros();
+    }
+    return;  // kein Bildschirmschoner, solange die Makro-Seite offen ist
+  }
 
   if (settingsVisible) {
     if (now - lastSettingsRefresh >= SETTINGS_REFRESH_MS) {
@@ -447,6 +530,62 @@ void settingsClick() {
 void settingsSwipe(int direction) {
   endEditing();
   settingsRotate(direction, 1);
+}
+
+bool macrosOpen() {
+  return macrosVisible;
+}
+
+void openMacros() {
+  if (saverActive) {
+    stopSaver();
+  }
+  macrosVisible = true;
+  macroFeedbackAt = 0;
+  lastActivity = millis();
+  refreshMacros();
+  lv_obj_add_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_clear_flag(macroPage, LV_OBJ_FLAG_HIDDEN);
+}
+
+void closeMacros() {
+  macrosVisible = false;
+  lv_obj_add_flag(macroPage, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_clear_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+  wake();
+}
+
+void macrosRotate(int delta) {
+  lastActivity = millis();
+  macroSelected = ((macroSelected + delta) % macroCount + macroCount) % macroCount;
+  macroFeedbackAt = 0;
+  refreshMacros();
+}
+
+int macrosSelected() {
+  return macroSelected;
+}
+
+int macrosHitTest(int x, int y) {
+  lastActivity = millis();
+  const int r = MACRO_BUTTON_SIZE / 2 + 6;  // etwas Toleranz um die Taste
+  for (int i = 0; i < macroCount; ++i) {
+    const int dx = x - (LV_HOR_RES / 2 + macroPos[i].x);
+    const int dy = y - (LV_VER_RES / 2 + macroPos[i].y);
+    if (dx * dx + dy * dy <= r * r) {
+      macroSelected = i;
+      return i;
+    }
+  }
+  return -1;
+}
+
+void macroExecuted(int index) {
+  lastActivity = millis();
+  macroSelected = index;
+  macroFeedbackAt = millis();
+  if (macroFeedbackAt == 0) macroFeedbackAt = 1;
+  refreshMacros();
 }
 
 bool screensaverActive() {

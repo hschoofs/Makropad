@@ -50,10 +50,13 @@ constexpr const char *GIF_DIR = "/";
 constexpr uint32_t DRIVE_AUTO_CLOSE_MS = 60000;
 // Einstellungsseite schliesst sich nach so langer Zeit ohne Bedienung
 constexpr uint32_t SETTINGS_TIMEOUT_MS = 30000;
+// Makro-Seite: Farbe der Auswahl / Rueckmeldung und Zeit bis zum Schliessen ohne Bedienung
+constexpr uint32_t MACRO_COLOR = 0x3E63DD;
+constexpr uint32_t MACRO_TIMEOUT_MS = 30000;
 constexpr size_t GIF_MAX_BYTES = 4 * 1024 * 1024;  // groessere Dateien werden uebersprungen
 
 // --- LED-Ring ---
-constexpr uint32_t LED_COLOR = 0x2EBD59;       // Startfarbe = Farbe des Modus Volume (mode.h)
+constexpr uint32_t LED_COLOR = 0x2EBD59;       // Startfarbe = Farbe des Modus Lautstaerke (mode.h)
 constexpr uint32_t LED_COLOR_MUTE = 0xE5484D;  // Stumm
 // Gesamthelligkeit stellt man auf dem Geraet ein (Einstellungen -> LEDs, 0..100 %).
 // Die Effekte sind Anteile davon (255 = volle eingestellte Helligkeit).

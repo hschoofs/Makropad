@@ -140,6 +140,10 @@ void onAction() {
   flashAll(accent, config::LED_BRIGHTNESS_ACTIVE, 500);
 }
 
+void onColor(uint32_t color) {
+  flashAll(color, config::LED_BRIGHTNESS_ACTIVE, 500);
+}
+
 }  // namespace leds
 
 namespace leds {
