@@ -76,10 +76,11 @@ Geplante Modulstruktur:
      Strg + Mausrad funktionierte unter Windows nicht (kam nur als Scrollen an, auch mit Pausen).
    - Doppelklick/Langdruck überall Play/Pause bzw. Weiter
    - Eingebaute LVGL-Schrift hat keine Umlaute → Anzeigenamen ohne Umlaute
+7. ✅ GIFs im Bildschirmschoner: LVGL `lv_gif`, Datei wird beim Start des Bildschirmschoners in den PSRAM geladen,
+   mehrere GIFs reihum, Fallback auf Ringe. Test-GIF: `tools/make_test_gif.py` (rotierendes Farbrad).
 
 ## Später
 
-- GIF-Wiedergabe im Bildschirmschoner (LVGL `lv_gif` oder Bibliothek *AnimatedGIF*, 240×240, Motiv mittig)
 - GIFs per Drag & Drop: Pad erscheint als USB-Laufwerk (USB Mass Storage)
 - Makro-Seite mit Touch-Buttons (z. B. Mikrofon stumm, Screenshot, PC sperren)
 - Dimmen / Bildschirm aus nach längerer Inaktivität

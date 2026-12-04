@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "display.h"
+#include "gifs.h"
 #include "hid.h"
 #include "input.h"
 #include "leds.h"
@@ -20,6 +21,7 @@
 
 static Mode mode = Mode::Volume;
 static bool touchOk = false;
+static bool fsOk = false;
 
 static void printSystemInfo() {
   Serial.println();
@@ -35,13 +37,13 @@ static void printSystemInfo() {
   Serial.printf("Sketch:   %lu KB von %lu KB\n", (unsigned long)(ESP.getSketchSize() / 1024),
                 (unsigned long)(app->size / 1024));
 
-  // true = beim ersten Start formatieren, falls die Partition noch leer ist
-  if (LittleFS.begin(true)) {
+  if (fsOk) {
     Serial.printf("LittleFS: %lu KB gesamt, %lu KB belegt\n", (unsigned long)(LittleFS.totalBytes() / 1024),
                   (unsigned long)(LittleFS.usedBytes() / 1024));
   } else {
     Serial.println("LittleFS: FEHLER beim Einbinden");
   }
+  Serial.printf("GIFs:     %d in %s\n", gifs::count(), config::GIF_DIR);
   Serial.printf("Taster:   %s\n", input::buttonRawPressed() ? "gedrueckt" : "offen");
   Serial.printf("Touch:    %s\n", touchOk ? "OK" : "FEHLER (Controller antwortet nicht)");
   Serial.printf("Modus:    %s\n", modeInfo(mode).name);
@@ -166,6 +168,7 @@ void setup() {
   input::begin();
   display::begin();
   touchOk = touch::begin();
+  fsOk = gifs::begin();
   ui::begin();
   leds::begin();
 }

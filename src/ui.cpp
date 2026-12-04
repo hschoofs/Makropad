@@ -4,6 +4,7 @@
 #include <lvgl.h>
 
 #include "config.h"
+#include "gifs.h"
 
 namespace {
 
@@ -51,7 +52,10 @@ const SaverRing SAVER_RINGS[] = {
 constexpr int SAVER_RING_COUNT = sizeof(SAVER_RINGS) / sizeof(SAVER_RINGS[0]);
 
 lv_obj_t *saver;
+lv_obj_t *ringsLayer;
 lv_obj_t *saverArcs[SAVER_RING_COUNT];
+lv_obj_t *gifObj = nullptr;  // nur waehrend des Bildschirmschoners vorhanden
+lv_img_dsc_t gifDsc;
 
 uint32_t lastActivity = 0;
 bool saverActive = false;
@@ -122,9 +126,10 @@ void updateDots() {
 
 void buildSaver(lv_obj_t *screen) {
   saver = createLayer(screen);
+  ringsLayer = createLayer(saver);
   for (int i = 0; i < SAVER_RING_COUNT; ++i) {
     const SaverRing &r = SAVER_RINGS[i];
-    saverArcs[i] = createArc(saver, r.size, r.width, lv_color_hex(r.color), r.length);
+    saverArcs[i] = createArc(ringsLayer, r.size, r.width, lv_color_hex(r.color), r.length);
   }
   lv_obj_add_flag(saver, LV_OBJ_FLAG_HIDDEN);
 }
@@ -133,11 +138,43 @@ void rotateArc(void *arc, int32_t angle) {
   lv_arc_set_rotation(static_cast<lv_obj_t *>(arc), angle);
 }
 
+// Naechstes GIF laden und abspielen; false -> keine (gueltigen) GIFs, Ringe verwenden
+bool startGif() {
+  const uint8_t *data;
+  size_t size;
+  const char *name;
+  for (int attempt = 0; attempt < gifs::count(); ++attempt) {
+    if (!gifs::loadNext(data, size, name)) return false;
+
+    gifDsc = {};
+    gifDsc.header.cf = LV_IMG_CF_RAW;
+    gifDsc.data = data;
+    gifDsc.data_size = size;
+
+    gifObj = lv_gif_create(saver);
+    lv_gif_set_src(gifObj, &gifDsc);
+    if (reinterpret_cast<lv_gif_t *>(gifObj)->gif != nullptr) {
+      lv_obj_center(gifObj);
+      Serial.printf("GIF: %s (%u KB)\n", name, (unsigned)(size / 1024));
+      return true;
+    }
+    Serial.printf("GIF: %s ist ungueltig, uebersprungen\n", name);
+    lv_obj_del(gifObj);
+    gifObj = nullptr;
+  }
+  return false;
+}
+
 void startSaver() {
   saverActive = true;
   lv_obj_add_flag(overlay, LV_OBJ_FLAG_HIDDEN);
   lv_obj_clear_flag(saver, LV_OBJ_FLAG_HIDDEN);
 
+  if (startGif()) {
+    lv_obj_add_flag(ringsLayer, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+  lv_obj_clear_flag(ringsLayer, LV_OBJ_FLAG_HIDDEN);
   for (int i = 0; i < SAVER_RING_COUNT; ++i) {
     const SaverRing &r = SAVER_RINGS[i];
     lv_anim_t a;
@@ -154,6 +191,10 @@ void startSaver() {
 
 void stopSaver() {
   saverActive = false;
+  if (gifObj) {
+    lv_obj_del(gifObj);  // gibt Decoder-Speicher und Timer frei
+    gifObj = nullptr;
+  }
   for (int i = 0; i < SAVER_RING_COUNT; ++i) {
     lv_anim_del(saverArcs[i], rotateArc);
   }

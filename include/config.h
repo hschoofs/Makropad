@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 // Zentrale Einstellungen
@@ -37,6 +38,12 @@ constexpr uint32_t TOUCH_TAP_MAX_MS = 400;  // laengeres Beruehren ohne Bewegung
 // --- Display ---
 constexpr uint8_t DISPLAY_BRIGHTNESS = 60;      // Prozent
 constexpr uint32_t SCREENSAVER_DELAY_MS = 5000;  // ohne Eingabe -> Bildschirmschoner
+
+// --- GIFs im Bildschirmschoner ---
+// Dateien aus data/gifs/ per "Upload Filesystem Image" aufs Board laden.
+// Ohne GIFs zeigt der Bildschirmschoner die rotierenden Ringe.
+constexpr const char *GIF_DIR = "/gifs";
+constexpr size_t GIF_MAX_BYTES = 4 * 1024 * 1024;  // groessere Dateien werden uebersprungen
 
 // --- LED-Ring ---
 constexpr uint32_t LED_COLOR = 0x2EBD59;       // Startfarbe = Farbe des Modus Volume (mode.h)

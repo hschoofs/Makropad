@@ -3,3 +3,6 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# Erzeugte bzw. eigene GIFs (Test-GIF: tools/make_test_gif.py)
+data/gifs/*.gif
