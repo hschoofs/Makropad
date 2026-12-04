@@ -1,0 +1,89 @@
+# Makropad – Projektplan
+
+Makropad auf Basis des **Elecrow CrowPanel 1.28" HMI ESP32 Rotary Display**
+(240×240 IPS rund, Touch, Drehgeber mit Druckfunktion, RGB-LED-Ring).
+
+## Getroffene Entscheidungen
+
+| Thema | Entscheidung |
+|---|---|
+| Architektur | **Variante A:** reines USB-HID (Mediensteuerung), **keine PC-App**. Firmware so strukturieren, dass eine PC-App (Variante B, über USB-Seriell) später ergänzt werden kann. |
+| Verbindung | USB (Bluetooth evtl. später) |
+| Betriebssystem | zuerst Windows, später auch macOS |
+| Toolchain | PlatformIO in VS Code |
+| Framework | Arduino, `espressif32@6.5.0` (= Arduino-ESP32-Core 2.0.14) |
+| UI | LVGL 8.3.11 + LovyanGFX 1.3 (Elecrows neue Beispiele nutzen Core 3.x/LVGL 9 – bewusst nicht übernommen, da Core 3.x in PlatformIO nur per Community-Fork) |
+| Uhr / WLAN | **vorerst weggelassen** |
+| Ruheanzeige | Bildschirmschoner (einfache Animation), später GIFs |
+
+## Hardware-Hinweise
+
+- MCU: ESP32-S3R8, 16 MB Flash, 8 MB OPI-PSRAM (am Gerät bestätigt)
+- Display: GC9A01, 240×240, rund, SPI 80 MHz, Backlight-PWM auf GPIO 46
+- **GPIO 1 und 2 müssen HIGH sein** (Stromversorgung Display)
+- Touch: CST816D, I2C-Adresse 0x15 (Elecrow nutzt `Wire1`)
+- Drehgeber mit Taster, LED-Ring = 5× WS2812 (GRB) auf GPIO 48
+- Alle Pins in `include/pins.h`, abgeglichen mit Elecrows `example/Arduino/RotaryScreen_1_28/RotaryScreen_1_28.ino`
+- PlatformIO-Board: generisches `esp32-s3-devkitc-1`; Flash, PSRAM, USB-Modus und Partitionen werden in
+  `platformio.ini` überschrieben.
+
+## MVP-Funktionen
+
+| Eingabe | Aktion (HID Consumer Control) |
+|---|---|
+| Drehen rechts / links | Lauter / Leiser (mit Beschleunigung bei schnellem Drehen) |
+| Klick | Stumm an/aus |
+| Doppelklick | Play/Pause |
+| Langer Druck | Nächster Titel |
+
+Display:
+- Bei Bedienung: Lautstärke-Overlay (Bogen am Rand + Symbol lauter/leiser/stumm).
+  Hinweis: Ohne PC-App ist die echte Lautstärke unbekannt → nur Richtung/Aktion anzeigen, keinen %-Wert.
+- **Nach 5 Sekunden ohne Eingabe:** Bildschirmschoner (einfache Animation, z. B. rotierender Farbverlaufs-Ring).
+- Optional: nach längerer Inaktivität Hintergrundbeleuchtung dimmen.
+
+LED-Ring: kurze Rückmeldung beim Drehen, rot bei Stumm (Stumm-Status nur „umgeschaltet“, nicht garantiert synchron).
+
+## Technische Eckpunkte
+
+- USB als Composite-Gerät: HID (Consumer Control, später Keyboard) + CDC-Seriell für Debug-Ausgaben
+  (`ARDUINO_USB_MODE=0`, `ARDUINO_USB_CDC_ON_BOOT=1`).
+- Partitionstabelle mit **LittleFS** reservieren (für spätere GIFs).
+- Encoder: Entprellung, Beschleunigung, Drehrichtung konfigurierbar.
+- Taster: Erkennung von Klick / Doppelklick / Langdruck.
+- Bildschirmschoner als austauschbares Modul (einfache Animation jetzt, GIF-Player später).
+
+Geplante Modulstruktur:
+
+- `input` – Encoder + Taster, Gesten-Erkennung
+- `hid` – USB-Mediensteuerung
+- `ui` – Lautstärke-Overlay, Bildschirmschoner, Inaktivitäts-Timer
+- `leds` – LED-Ring-Rückmeldung
+- `config` – Einstellungen (Timeouts, Drehrichtung, Schrittweite)
+
+## Umsetzungsreihenfolge
+
+0. ~~Werks-Firmware sichern~~ – auf Wunsch übersprungen
+1. ✅ Projektgerüst: `platformio.ini` (16 MB Flash, PSRAM, USB-Modus, LittleFS-Partition), serielle Debug-Ausgabe
+2. ✅ Encoder und Taster mit Gesten-Erkennung
+3. ✅ Lautstärke- und Medientasten per USB-HID an Windows (mit Beschleunigung)
+4. ✅ UI: Display + LVGL, Aktions-Overlay, Bildschirmschoner (drei rotierende Ringe), 5-s-Inaktivitäts-Timer
+5. LED-Ring-Rückmeldung
+
+## Später
+
+- GIF-Wiedergabe im Bildschirmschoner (LVGL `lv_gif` oder Bibliothek *AnimatedGIF*, 240×240, Motiv mittig)
+- GIFs per Drag & Drop: Pad erscheint als USB-Laufwerk (USB Mass Storage)
+- Modi per Wischgeste: Lautstärke → Scrollen → Zoom → …
+- Makro-Seite mit Touch-Buttons (z. B. Mikrofon stumm, Screenshot, PC sperren)
+- Dimmen / Bildschirm aus nach längerer Inaktivität
+- macOS-Unterstützung (Medientasten funktionieren bereits; Makro-Tastenkombis Strg → Cmd)
+- Optional: Uhr (WLAN/NTP oder vom PC), PC-Companion-App (Variante B), Bluetooth, Gehäuse
+
+## Arbeitsweise
+
+- Claude kompiliert (`pio run`) und behebt Build-Fehler; Flashen und Testen am Gerät macht der Nutzer.
+- Vor dem Flashen den seriellen Monitor schließen (Port nur einmal belegbar).
+- Falls das Board beim Flashen nicht erkannt wird: BOOT gedrückt halten und USB einstecken bzw. RESET drücken.
+- Jeden funktionierenden Stand per Git sichern (Git ist auf dem PC noch nicht installiert).
+- Serieller Monitor: Systeminfos erscheinen beim Verbinden und auf Eingabe von `i`.
