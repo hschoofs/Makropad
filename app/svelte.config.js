@@ -1,5 +1,4 @@
-// Tauri doesn't have a Node.js server to do proper SSR
-// so we use adapter-static with a fallback to index.html to put the site in SPA mode
+// Statische Seite (SPA) fuer die Desktop-App (Tauri) und die Web-App (GitHub Pages).
 // See: https://svelte.dev/docs/kit/single-page-apps
 // See: https://v2.tauri.app/start/frontend/sveltekit/ for more info
 import adapter from "@sveltejs/adapter-static";
@@ -12,6 +11,10 @@ const config = {
     adapter: adapter({
       fallback: "index.html",
     }),
+    paths: {
+      // GitHub Pages liefert die Seite unter /<Repository>/ aus (wird beim Bauen gesetzt, z. B. BASE_PATH=/Makropad)
+      base: process.env.BASE_PATH ?? "",
+    },
   },
 };
 

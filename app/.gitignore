@@ -8,3 +8,7 @@ node_modules
 !.env.example
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Wird aus app/gifconv gebaut (npm run wasm)
+/src/lib/gifconv/gifconv.wasm
+/gifconv/target

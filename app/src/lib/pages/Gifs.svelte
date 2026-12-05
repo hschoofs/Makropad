@@ -1,23 +1,18 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
-  import { open } from "@tauri-apps/plugin-dialog";
-  import { getCurrentWebview } from "@tauri-apps/api/webview";
-  import type { UnlistenFn } from "@tauri-apps/api/event";
+  import { onDestroy } from "svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { device, errorText } from "$lib/device.svelte";
   import {
-    IMAGE_EXTENSIONS,
+    IMAGE_ACCEPT,
     cachedPreview,
-    discardGif,
     formatBytes,
     formatDuration,
+    gifUrl,
+    isImageFile,
     loadPreview,
-    prunePreviewCache,
     nameError,
-    onUploadProgress,
     prepareGif,
-    preparedUrl,
-    rememberPreview,
+    prunePreviewCache,
     uploadGif,
     type DeviceGif,
     type Fit,
@@ -96,8 +91,7 @@
   // ---------- Neue GIFs (aufbereiten und hochladen) ----------
   interface Staged {
     key: number;
-    path: string;
-    fileName: string;
+    file: File;
     fit: Fit;
     name: string;
     status: "preparing" | "ready" | "uploading" | "error";
@@ -109,29 +103,17 @@
 
   let staged = $state<Staged[]>([]);
   let nextKey = 1;
+  let fileInput: HTMLInputElement;
   let dragging = $state(false);
-  let unlisten: UnlistenFn[] = [];
+  let dragDepth = 0;
 
   const stagedReady = $derived(staged.filter((s) => s.status === "ready" && !nameError(s.name)));
 
-  function fileNameOf(path: string) {
-    return path.split(/[\\/]/).pop() ?? path;
-  }
-
-  function addFiles(paths: string[]) {
-    const images = paths.filter((p) => IMAGE_EXTENSIONS.includes(p.split(".").pop()?.toLowerCase() ?? ""));
-    if (images.length < paths.length) toasts.error("Nur GIF-, PNG-, JPG- und WebP-Dateien werden unterstützt.");
-    for (const path of images) {
-      const item: Staged = {
-        key: nextKey++,
-        path,
-        fileName: fileNameOf(path),
-        fit: "cover",
-        name: "",
-        status: "preparing",
-        progress: 0,
-      };
-      staged.push(item);
+  function addFiles(files: File[]) {
+    const images = files.filter(isImageFile);
+    if (images.length < files.length) toasts.error("Nur GIF-, PNG-, JPG- und WebP-Dateien werden unterstützt.");
+    for (const file of images) {
+      staged.push({ key: nextKey++, file, fit: "cover", name: "", status: "preparing", progress: 0 });
       prepare(staged[staged.length - 1]);
     }
   }
@@ -140,17 +122,15 @@
     item.status = "preparing";
     item.error = undefined;
     try {
-      const prepared = await prepareGif(item.path, item.fit, maxBytes);
-      const url = await preparedUrl(prepared.id);
-      if (item.prepared) discardGif(item.prepared.id);
+      const prepared = await prepareGif(item.file, item.fit, maxBytes);
       if (item.url) URL.revokeObjectURL(item.url);
       item.prepared = prepared;
-      item.url = url;
+      item.url = gifUrl(prepared.data);
       if (!item.name) item.name = prepared.name;
       item.status = "ready";
     } catch (e) {
       item.status = "error";
-      item.error = String(e);
+      item.error = e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -160,9 +140,8 @@
     prepare(item);
   }
 
-  function unstage(item: Staged, keepUrl = false) {
-    if (item.prepared) discardGif(item.prepared.id);
-    if (item.url && !keepUrl) URL.revokeObjectURL(item.url);
+  function unstage(item: Staged) {
+    if (item.url) URL.revokeObjectURL(item.url);
     staged = staged.filter((s) => s.key !== item.key);
   }
 
@@ -170,12 +149,11 @@
     if (!item.prepared || nameError(item.name)) return;
     item.status = "uploading";
     item.progress = 0;
+    const name = item.name.trim();
     try {
-      await uploadGif(item.prepared.id, item.name.trim());
-      rememberPreview({ name: item.name.trim(), size: item.prepared.bytes }, item.url!);
-      toasts.success(`${item.name} hochgeladen`);
-      item.prepared = undefined; // im Rust-Teil bereits entfernt
-      unstage(item, true);
+      await uploadGif(item.prepared.data, name, (sent, total) => (item.progress = sent / total));
+      toasts.success(`${name} hochgeladen`);
+      unstage(item);
       await loadList();
       device.refreshInfo().catch(() => {});
     } catch (e) {
@@ -190,46 +168,59 @@
     }
   }
 
-  async function pickFiles() {
-    const result = await open({
-      multiple: true,
-      filters: [{ name: "Bilder und GIFs", extensions: IMAGE_EXTENSIONS }],
-    });
-    if (result) addFiles(Array.isArray(result) ? result : [result]);
+  function pickFiles() {
+    fileInput.click();
+  }
+
+  function onPicked() {
+    addFiles(Array.from(fileInput.files ?? []));
+    fileInput.value = ""; // dieselbe Datei erneut waehlbar
   }
 
   function exists(name: string) {
     return gifs.some((g) => g.name.toLowerCase() === name.trim().toLowerCase());
   }
 
-  onMount(async () => {
-    unlisten.push(
-      await onUploadProgress((p) => {
-        const item = staged.find((s) => s.prepared?.id === p.id);
-        if (item) item.progress = p.sent / p.total;
-      }),
-    );
-    unlisten.push(
-      await getCurrentWebview().onDragDropEvent((e) => {
-        const t = e.payload.type;
-        if (t === "enter" || t === "over") dragging = true;
-        else if (t === "leave") dragging = false;
-        else if (t === "drop") {
-          dragging = false;
-          if (device.connected) addFiles(e.payload.paths);
-        }
-      }),
-    );
-  });
+  // Ziehen und Ablegen: nur Dateien, nicht markierter Text o. Ae.
+  const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+
+  function onDragEnter(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    dragging = true;
+  }
+
+  function onDragOver(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); // sonst oeffnet der Browser die Datei
+    if (e.dataTransfer) e.dataTransfer.dropEffect = device.connected ? "copy" : "none";
+  }
+
+  function onDragLeave(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dragging = false;
+  }
+
+  function onDrop(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    dragging = false;
+    if (device.connected) addFiles(Array.from(e.dataTransfer?.files ?? []));
+  }
 
   onDestroy(() => {
-    unlisten.forEach((u) => u());
     for (const s of staged) {
-      if (s.prepared) discardGif(s.prepared.id);
       if (s.url) URL.revokeObjectURL(s.url);
     }
   });
 </script>
+
+<svelte:window ondragenter={onDragEnter} ondragover={onDragOver} ondragleave={onDragLeave} ondrop={onDrop} />
+
+<input bind:this={fileInput} type="file" accept={IMAGE_ACCEPT} multiple hidden onchange={onPicked} />
 
 <div class="page">
   <div class="page-header">
@@ -265,7 +256,7 @@
                   class="input name-input"
                   bind:value={item.name}
                   disabled={item.status !== "ready"}
-                  placeholder={item.fileName}
+                  placeholder={item.file.name}
                 />
                 <div class="segmented" role="group" aria-label="Zuschnitt">
                   <button class:on={item.fit === "cover"} onclick={() => setFit(item, "cover")}>Füllen</button>
@@ -275,7 +266,7 @@
               {#if item.status === "error"}
                 <span class="error">{item.error}</span>
               {:else if item.status === "preparing"}
-                <span class="hint">Bereite {item.fileName} auf …</span>
+                <span class="hint">Bereite {item.file.name} auf …</span>
               {:else if item.prepared}
                 <span class="hint">
                   {item.prepared.frames === 1 ? "Standbild" : `${item.prepared.frames} Bilder · ${formatDuration(item.prepared.duration_ms)}`}

@@ -43,6 +43,13 @@
       {:else if device.status.state === "connecting"}
         <h2>Verbinde …</h2>
         <p>{device.status.port}</p>
+      {:else if device.status.state === "unsupported"}
+        <h2>Browser wird nicht unterstützt</h2>
+        <p>Dieser Browser kann nicht mit USB-Geräten sprechen. Bitte Chrome oder Edge verwenden.</p>
+      {:else if device.canChoosePort && !device.status.error}
+        <h2>Makropad verbinden</h2>
+        <p>Schließe das Makropad per USB an und wähle es im Fenster des Browsers aus. Das ist nur beim ersten Mal nötig.</p>
+        <button class="btn primary" onclick={() => device.choosePort()}>Makropad auswählen</button>
       {:else}
         <h2>Suche Makropad …</h2>
         <p>{device.status.error ?? "Schließe das Makropad per USB an."}</p>

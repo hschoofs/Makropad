@@ -1,8 +1,8 @@
-// GIF-Befehle des Rust-Teils (Aufbereiten, Hochladen, Lesen) und ein Vorschau-Zwischenspeicher
-import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+// GIFs: aufbereiten (WebAssembly), hochladen und lesen (Protokoll), Vorschau-Zwischenspeicher (IndexedDB).
+import { device } from "./device.svelte";
+import { convertImage, type Fit } from "./gifconv";
 
-export type Fit = "cover" | "contain";
+export type { Fit } from "./gifconv";
 
 export interface DeviceGif {
   name: string;
@@ -11,8 +11,9 @@ export interface DeviceGif {
 }
 
 export interface PreparedGif {
-  id: number;
+  /** Vorgeschlagener Dateiname auf dem Geraet */
   name: string;
+  data: Uint8Array;
   frames: number;
   duration_ms: number;
   bytes: number;
@@ -20,53 +21,100 @@ export interface PreparedGif {
   reduced: boolean;
 }
 
-export interface UploadProgress {
-  id: number;
-  sent: number;
-  total: number;
-}
-
 export const IMAGE_EXTENSIONS = ["gif", "png", "jpg", "jpeg", "webp"];
+/** fuer <input type="file" accept> */
+export const IMAGE_ACCEPT = IMAGE_EXTENSIONS.map((e) => `.${e}`).join(",");
 
-export function prepareGif(path: string, fit: Fit, maxBytes: number) {
-  return invoke<PreparedGif>("gif_prepare", { path, fit, maxBytes });
+/** Bloecke, die gleichzeitig unterwegs sind (Empfangspuffer des Geraets: 16 KB, ein Block ca. 5,5 KB) */
+const IN_FLIGHT = 2;
+const DEFAULT_CHUNK = 4096;
+const END_TIMEOUT_MS = 15000;
+
+export function isImageFile(file: File) {
+  return IMAGE_EXTENSIONS.includes(file.name.split(".").pop()?.toLowerCase() ?? "");
 }
 
-/** Aufbereitete Daten als Blob-URL fuer <img> */
-export async function preparedUrl(id: number): Promise<string> {
-  const data = await invoke<ArrayBuffer>("gif_prepared_data", { id });
-  return URL.createObjectURL(new Blob([data], { type: "image/gif" }));
+/** Bilddatei fuer das Display aufbereiten */
+export async function prepareGif(file: File, fit: Fit, maxBytes: number): Promise<PreparedGif> {
+  const converted = await convertImage(await file.arrayBuffer(), fit, maxBytes);
+  return {
+    name: deviceFileName(file.name),
+    data: converted.data,
+    frames: converted.frames,
+    duration_ms: converted.duration_ms,
+    bytes: converted.data.length,
+    original_bytes: file.size,
+    reduced: converted.reduced,
+  };
 }
 
-export function discardGif(id: number) {
-  return invoke("gif_discard", { id });
+export function gifUrl(data: Uint8Array | Blob): string {
+  const blob = data instanceof Blob ? data : new Blob([data as Uint8Array<ArrayBuffer>], { type: "image/gif" });
+  return URL.createObjectURL(blob);
 }
 
-export function uploadGif(id: number, name: string) {
-  return invoke("gif_upload", { id, name });
+/** Aufbereitetes GIF unter 'name' auf das Geraet laden */
+export async function uploadGif(data: Uint8Array, name: string, onProgress?: (sent: number, total: number) => void) {
+  const total = data.length;
+  const chunk = device.status.info?.chunk_max ?? DEFAULT_CHUNK;
+  await device.request("upload_begin", { name, size: total });
+
+  // Immer mehrere Bloecke unterwegs: das Geraet schreibt einen, waehrend der naechste ankommt
+  const inFlight: { done: Promise<unknown>; length: number }[] = [];
+  let confirmed = 0;
+  const confirmOldest = async () => {
+    const oldest = inFlight.shift()!;
+    await oldest.done;
+    confirmed += oldest.length;
+    onProgress?.(confirmed, total);
+  };
+  for (let offset = 0; offset < total; offset += chunk) {
+    const part = data.subarray(offset, offset + chunk);
+    const done = device.request("upload_chunk", { data: toBase64(part) });
+    done.catch(() => {}); // ausgewertet wird beim Warten (sonst "unbehandelte Ablehnung")
+    inFlight.push({ done, length: part.length });
+    if (inFlight.length >= IN_FLIGHT) await confirmOldest();
+  }
+  while (inFlight.length) await confirmOldest();
+  await device.request("upload_end", {}, END_TIMEOUT_MS);
+  await rememberPreview({ name, size: total }, data);
 }
 
-export function onUploadProgress(handler: (p: UploadProgress) => void): Promise<UnlistenFn> {
-  return listen<UploadProgress>("gif-upload-progress", (e) => handler(e.payload));
+/** Datei vom Geraet lesen */
+export async function readGif(name: string): Promise<Uint8Array> {
+  type ReadResponse = { size: number; data: string };
+  const first = await device.request<ReadResponse>("read", { name, offset: 0 });
+  const size = first.size;
+  const out = new Uint8Array(size);
+  const head = fromBase64(first.data);
+  out.set(head.subarray(0, size));
+  let received = Math.min(head.length, size);
+  const step = Math.max(head.length, 1);
+
+  const offsets: number[] = [];
+  for (let o = received; o < size; o += step) offsets.push(o);
+  const inFlight: { offset: number; done: Promise<ReadResponse> }[] = [];
+  while (offsets.length || inFlight.length) {
+    while (inFlight.length < IN_FLIGHT + 1 && offsets.length) {
+      const offset = offsets.shift()!;
+      const done = device.request<ReadResponse>("read", { name, offset });
+      done.catch(() => {});
+      inFlight.push({ offset, done });
+    }
+    const { offset, done } = inFlight.shift()!;
+    const part = fromBase64((await done).data);
+    if (part.length === 0) break;
+    out.set(part.subarray(0, size - offset), offset);
+    received += part.length;
+  }
+  if (received < size) throw new Error("incomplete");
+  return out;
 }
 
 // ---------- Vorschauen der GIFs auf dem Geraet ----------
-// Zuerst aus dem Zwischenspeicher auf der Festplatte (bleibt ueber Neustarts erhalten), sonst
-// einzeln nacheinander vom Geraet gelesen. Schluessel: Name + Groesse.
-const previewCache = new Map<string, string>();
-
-/** Zwischenspeicher auf das beschraenken, was auf dem Geraet liegt */
-export function prunePreviewCache(gifs: { name: string; size: number }[]) {
-  return invoke("gif_cache_prune", { keep: gifs.map(({ name, size }) => ({ name, size })) });
-}
-
-async function diskPreview(gif: { name: string; size: number }): Promise<string | undefined> {
-  const data = await invoke<ArrayBuffer>("gif_cached", { name: gif.name, size: gif.size });
-  if (data.byteLength === 0) return undefined;
-  const url = URL.createObjectURL(new Blob([data], { type: "image/gif" }));
-  previewCache.set(cacheKey(gif), url);
-  return url;
-}
+// Zuerst aus dem Speicher, dann aus IndexedDB (bleibt ueber Neustarts erhalten), sonst einzeln nacheinander
+// vom Geraet gelesen. Schluessel: Name (ohne Gross-/Kleinschreibung, wie FAT) + Groesse.
+const previewUrls = new Map<string, string>();
 let queue: Promise<unknown> = Promise.resolve();
 
 function cacheKey(gif: { name: string; size: number }) {
@@ -74,30 +122,103 @@ function cacheKey(gif: { name: string; size: number }) {
 }
 
 export function cachedPreview(gif: { name: string; size: number }): string | undefined {
-  return previewCache.get(cacheKey(gif));
+  return previewUrls.get(cacheKey(gif));
 }
 
-/** Vorschau eines frisch hochgeladenen GIFs direkt uebernehmen (spart das erneute Lesen) */
-export function rememberPreview(gif: { name: string; size: number }, url: string) {
-  previewCache.set(cacheKey(gif), url);
+/** Vorschau eines frisch hochgeladenen GIFs uebernehmen (spart das erneute Lesen) */
+export async function rememberPreview(gif: { name: string; size: number }, data: Uint8Array) {
+  const blob = new Blob([data as Uint8Array<ArrayBuffer>], { type: "image/gif" });
+  previewUrls.set(cacheKey(gif), gifUrl(blob));
+  await idbPut(cacheKey(gif), blob).catch(() => {});
 }
 
 export async function loadPreview(gif: { name: string; size: number }): Promise<string> {
-  const cached = cachedPreview(gif) ?? (await diskPreview(gif).catch(() => undefined));
-  if (cached) return cached;
-  const job = queue.then(async () => {
-    const again = cachedPreview(gif);
-    if (again) return again;
-    const data = await invoke<ArrayBuffer>("gif_read", { name: gif.name });
-    const url = URL.createObjectURL(new Blob([data], { type: "image/gif" }));
-    previewCache.set(cacheKey(gif), url);
+  const key = cacheKey(gif);
+  const known = previewUrls.get(key);
+  if (known) return known;
+  const stored = await idbGet(key).catch(() => undefined);
+  if (stored) {
+    const url = gifUrl(stored);
+    previewUrls.set(key, url);
     return url;
+  }
+  const job = queue.then(async () => {
+    const again = previewUrls.get(key);
+    if (again) return again;
+    const data = await readGif(gif.name);
+    await rememberPreview(gif, data);
+    return previewUrls.get(key)!;
   });
   queue = job.catch(() => {});
   return job;
 }
 
+/** Zwischenspeicher auf das beschraenken, was auf dem Geraet liegt */
+export async function prunePreviewCache(gifs: { name: string; size: number }[]) {
+  const keep = new Set(gifs.map(cacheKey));
+  for (const key of await idbKeys()) {
+    if (!keep.has(key)) await idbDelete(key);
+  }
+}
+
+// ---------- IndexedDB ----------
+const DB_NAME = "makropad";
+const STORE = "gif-previews";
+let dbPromise: Promise<IDBDatabase> | null = null;
+
+function db(): Promise<IDBDatabase> {
+  dbPromise ??= new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error);
+    };
+  });
+  return dbPromise;
+}
+
+async function idbRequest<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const store = (await db()).transaction(STORE, mode).objectStore(STORE);
+  return new Promise((resolve, reject) => {
+    const req = run(store);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+const idbGet = (key: string) => idbRequest<Blob | undefined>("readonly", (s) => s.get(key));
+const idbPut = (key: string, blob: Blob) => idbRequest("readwrite", (s) => s.put(blob, key));
+const idbDelete = (key: string) => idbRequest("readwrite", (s) => s.delete(key));
+const idbKeys = async () => (await idbRequest("readonly", (s) => s.getAllKeys())).map(String);
+
 // ---------- Hilfen ----------
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function fromBase64(text: string): Uint8Array {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+/** Dateiname fuer das Geraet: gueltige Zeichen, hoechstens 64 Bytes, Endung .gif */
+export function deviceFileName(original: string): string {
+  const dot = original.lastIndexOf(".");
+  const stem = dot > 0 ? original.slice(0, dot) : original;
+  let clean = stem.replace(/[/\\:*?"<>|\u0000-\u001f]/g, "_").trim().replace(/^\.+/, "");
+  const encoder = new TextEncoder();
+  while (encoder.encode(clean).length > 56) clean = Array.from(clean).slice(0, -1).join("");
+  return `${clean || "bild"}.gif`;
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / 1024 / 1024).toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB`;

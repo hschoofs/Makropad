@@ -22,6 +22,7 @@
   let page = $state<PageId>("overview");
 
   const STATE_TEXT = {
+    unsupported: "Browser ohne USB",
     searching: "Suche Makropad …",
     connecting: "Verbinde …",
     connected: "Verbunden",
@@ -63,6 +64,8 @@
           <span class="hint">Firmware {device.status.info.firmware}</span>
         {:else if device.status.error}
           <span class="hint" title={device.status.error}>Anschluss belegt</span>
+        {:else if device.status.state === "searching" && device.canChoosePort}
+          <button class="link" onclick={() => device.choosePort()}>Makropad auswählen</button>
         {/if}
       </div>
     </div>
@@ -204,9 +207,23 @@
     box-shadow: 0 0 10px var(--green);
     animation: none;
   }
-  .status[data-state="paused"] .dot {
+  .status[data-state="paused"] .dot,
+  .status[data-state="unsupported"] .dot {
     background: var(--faint);
     animation: none;
+  }
+  .link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .link:hover {
+    text-decoration: underline;
   }
   .content {
     min-width: 0;

@@ -5,13 +5,13 @@
 //! - Kodierung als GIF; ab dem zweiten Frame nur der geaenderte Bereich, unveraenderte Pixel
 //!   transparent (Entsorgung "Keep") - das spart oft mehr als die Haelfte der Dateigroesse
 //! - Ist die Datei zu gross, wird jeder zweite Frame weggelassen (Dauer bleibt gleich)
+//!
+//! Laeuft im Browser als WebAssembly (Schnittstelle im Modul `wasm` unten).
 
 use image::codecs::gif::GifDecoder;
 use image::imageops::{self, FilterType};
 use image::{AnimationDecoder, ImageFormat, ImageReader, Rgba, RgbaImage};
-use std::fs::File;
-use std::io::BufReader;
-use std::path::Path;
+use std::io::Cursor;
 
 pub const SIZE: u32 = 240;
 /// Mehr Frames werden nicht gelesen (Speicher und Zeit)
@@ -42,8 +42,9 @@ pub struct Converted {
     pub reduced: bool,
 }
 
-pub fn convert(path: &Path, fit: Fit, max_bytes: usize) -> Result<Converted, String> {
-    let mut frames = read_frames(path, fit)?;
+/// input: Inhalt der Bilddatei (GIF, PNG, JPG, WebP)
+pub fn convert(input: &[u8], fit: Fit, max_bytes: usize) -> Result<Converted, String> {
+    let mut frames = read_frames(input, fit)?;
     if frames.is_empty() {
         return Err("Die Datei enthält keine Bilder.".into());
     }
@@ -66,15 +67,13 @@ pub fn convert(path: &Path, fit: Fit, max_bytes: usize) -> Result<Converted, Str
     ))
 }
 
-fn read_frames(path: &Path, fit: Fit) -> Result<Vec<SourceFrame>, String> {
-    let reader = ImageReader::open(path)
-        .map_err(|e| format!("Datei lässt sich nicht öffnen: {e}"))?
+fn read_frames(input: &[u8], fit: Fit) -> Result<Vec<SourceFrame>, String> {
+    let reader = ImageReader::new(Cursor::new(input))
         .with_guessed_format()
         .map_err(|e| format!("Datei lässt sich nicht lesen: {e}"))?;
 
     if reader.format() == Some(ImageFormat::Gif) {
-        let file = File::open(path).map_err(|e| e.to_string())?;
-        let decoder = GifDecoder::new(BufReader::new(file)).map_err(|e| format!("Ungültiges GIF: {e}"))?;
+        let decoder = GifDecoder::new(Cursor::new(input)).map_err(|e| format!("Ungültiges GIF: {e}"))?;
         let mut frames = Vec::new();
         // Frame fuer Frame verkleinern, damit grosse GIFs nicht komplett im Speicher landen
         for frame in decoder.into_frames().take(MAX_FRAMES) {
@@ -195,23 +194,6 @@ fn changed_area(a: &RgbaImage, b: &RgbaImage) -> Option<(u32, u32, u32, u32)> {
     (x0 != u32::MAX).then_some((x0, y0, x1, y1))
 }
 
-/// Dateiname fuer das Geraet: gueltige Zeichen, hoechstens 64 Bytes, Endung .gif
-pub fn device_file_name(original: &Path) -> String {
-    let stem = original.file_stem().and_then(|s| s.to_str()).unwrap_or("bild");
-    let mut clean: String = stem
-        .chars()
-        .map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '_' } else { c })
-        .collect();
-    clean = clean.trim().trim_start_matches('.').to_string();
-    while clean.len() > 56 {
-        clean.pop();
-    }
-    if clean.is_empty() {
-        clean = "bild".into();
-    }
-    format!("{clean}.gif")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,11 +201,11 @@ mod tests {
     /// Nicht quadratisches Standbild mit vielen Farben: Farbreduktion und Zuschnitt
     #[test]
     fn photo_like_png() {
-        let path = std::env::temp_dir().join("makropad_test_verlauf.png");
         let img = RgbaImage::from_fn(400, 300, |x, y| Rgba([(x * 255 / 399) as u8, (y * 255 / 299) as u8, 128, 255]));
-        img.save(&path).unwrap();
+        let mut png = Vec::new();
+        img.write_to(&mut Cursor::new(&mut png), ImageFormat::Png).unwrap();
         for fit in [Fit::Cover, Fit::Contain] {
-            let converted = convert(&path, fit, 4 * 1024 * 1024).unwrap();
+            let converted = convert(&png, fit, 4 * 1024 * 1024).unwrap();
             let decoded = image::load_from_memory(&converted.data).unwrap().to_rgba8();
             assert_eq!(decoded.dimensions(), (SIZE, SIZE));
             let expected = fit_image(&img, fit);
@@ -237,26 +219,26 @@ mod tests {
             assert!(mean < 12.0);
         }
         // Einpassen: 400x300 -> 240x180, oben und unten je 30 px schwarz
-        let contain = image::load_from_memory(&convert(&path, Fit::Contain, 4 << 20).unwrap().data).unwrap().to_rgba8();
+        let contain = image::load_from_memory(&convert(&png, Fit::Contain, 4 << 20).unwrap().data).unwrap().to_rgba8();
         assert_eq!(contain.get_pixel(120, 5).0[..3], [0, 0, 0]);
         assert_ne!(contain.get_pixel(120, 120).0[..3], [0, 0, 0]);
-        assert_eq!(device_file_name(Path::new("C:/x/Mein: Bild?.png")), "Mein_ Bild_.gif");
     }
 
     /// Wandelt die GIFs aus data/gifs um und prueft, ob die dekodierten Frames dem Original entsprechen
     /// (deckt Fehler bei Ausschnitten/Transparenz auf). Aufruf: cargo test -- --nocapture
     #[test]
     fn roundtrip_test_gifs() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/gifs");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/gifs");
         let Ok(entries) = std::fs::read_dir(&dir) else { return };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().and_then(|e| e.to_str()) != Some("gif") {
                 continue;
             }
-            let source = read_frames(&path, Fit::Cover).unwrap();
+            let input = std::fs::read(&path).unwrap();
+            let source = read_frames(&input, Fit::Cover).unwrap();
             let start = std::time::Instant::now();
-            let converted = convert(&path, Fit::Cover, 4 * 1024 * 1024).unwrap();
+            let converted = convert(&input, Fit::Cover, 4 * 1024 * 1024).unwrap();
             let elapsed = start.elapsed();
 
             let decoder = GifDecoder::new(std::io::Cursor::new(&converted.data)).unwrap();
@@ -288,12 +270,111 @@ mod tests {
                 path.file_name().unwrap().to_string_lossy(),
                 source.len(),
                 decoded.len(),
-                std::fs::metadata(&path).unwrap().len() / 1024,
+                input.len() / 1024,
                 converted.data.len() / 1024,
                 elapsed,
                 worst
             );
             assert!(worst < 12.0, "Frames weichen zu stark ab");
         }
+    }
+}
+
+/// Schnittstelle fuer den Browser (ohne wasm-bindgen): JavaScript legt die Eingabe mit gc_alloc in den
+/// Speicher, ruft gc_convert auf und liest das Ergebnis ueber die gc_result_*-Funktionen aus.
+#[cfg(target_arch = "wasm32")]
+mod wasm {
+    use super::{Fit, convert};
+    use std::sync::Mutex;
+
+    struct Output {
+        data: Vec<u8>,
+        error: String,
+        frames: u32,
+        duration_ms: u32,
+        reduced: bool,
+    }
+
+    static OUTPUT: Mutex<Output> =
+        Mutex::new(Output { data: Vec::new(), error: String::new(), frames: 0, duration_ms: 0, reduced: false });
+
+    /// Speicher fuer die Eingabe reservieren
+    #[unsafe(no_mangle)]
+    pub extern "C" fn gc_alloc(len: usize) -> *mut u8 {
+        let mut buffer = Vec::<u8>::with_capacity(len);
+        let ptr = buffer.as_mut_ptr();
+        std::mem::forget(buffer);
+        ptr
+    }
+
+    /// Mit gc_alloc reservierten Speicher freigeben
+    ///
+    /// # Safety
+    /// ptr und len muessen von gc_alloc stammen.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn gc_free(ptr: *mut u8, len: usize) {
+        drop(unsafe { Vec::from_raw_parts(ptr, 0, len) });
+    }
+
+    /// fit: 0 = Fuellen, 1 = Einpassen. Rueckgabe: 1 = erfolgreich, 0 = Fehler (gc_error_*)
+    ///
+    /// # Safety
+    /// ptr/len muessen einen mit gc_alloc reservierten, beschriebenen Bereich bezeichnen.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn gc_convert(ptr: *const u8, len: usize, fit: u32, max_bytes: u32) -> u32 {
+        let input = unsafe { std::slice::from_raw_parts(ptr, len) };
+        let fit = if fit == 1 { Fit::Contain } else { Fit::Cover };
+        let mut out = OUTPUT.lock().unwrap();
+        match convert(input, fit, max_bytes as usize) {
+            Ok(c) => {
+                out.data = c.data;
+                out.error.clear();
+                out.frames = c.frames as u32;
+                out.duration_ms = c.duration_ms;
+                out.reduced = c.reduced;
+                1
+            }
+            Err(e) => {
+                out.data = Vec::new();
+                out.error = e;
+                0
+            }
+        }
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn gc_result_ptr() -> *const u8 {
+        OUTPUT.lock().unwrap().data.as_ptr()
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn gc_result_len() -> usize {
+        OUTPUT.lock().unwrap().data.len()
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn gc_result_frames() -> u32 {
+        OUTPUT.lock().unwrap().frames
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn gc_result_duration_ms() -> u32 {
+        OUTPUT.lock().unwrap().duration_ms
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn gc_result_reduced() -> u32 {
+        OUTPUT.lock().unwrap().reduced as u32
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn gc_error_ptr() -> *const u8 {
+        OUTPUT.lock().unwrap().error.as_ptr()
+    }
+    #[unsafe(no_mangle)]
+    pub extern "C" fn gc_error_len() -> usize {
+        OUTPUT.lock().unwrap().error.len()
+    }
+    /// Ergebnis freigeben (grosse GIFs belegen sonst bis zur naechsten Umwandlung Speicher)
+    #[unsafe(no_mangle)]
+    pub extern "C" fn gc_clear() {
+        let mut out = OUTPUT.lock().unwrap();
+        out.data = Vec::new();
+        out.error = String::new();
     }
 }

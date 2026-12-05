@@ -15,7 +15,7 @@ Makropad auf Basis des **Elecrow CrowPanel 1.28" HMI ESP32 Rotary Display**
 | UI | LVGL 8.3.11 + LovyanGFX 1.3 (Elecrows neue Beispiele nutzen Core 3.x/LVGL 9 – bewusst nicht übernommen, da Core 3.x in PlatformIO nur per Community-Fork) |
 | Uhr / WLAN | **vorerst weggelassen** |
 | Ruheanzeige | Bildschirmschoner (einfache Animation), später GIFs |
-| PC-App | **Tauri** (Web-Oberfläche + Rust), Windows + macOS aus einem Projekt, Builds per GitHub Actions. macOS wird nur mitgebaut, getestet später. |
+| PC-App | **Eine Oberfläche, zwei Wege:** Web-App auf GitHub Pages (Chrome/Edge, Web Serial) für Einstellungen, Makros, GIFs und später Firmware-Update; **Tauri**-Desktop-App mit derselben Oberfläche zusätzlich für den Live-Betrieb. macOS wird nur mitgebaut, getestet später. |
 | Verbindung App ↔ Gerät | **USB-Seriell (CDC)**, zeilenbasiertes JSON-Protokoll. Gerät wird automatisch erkannt. |
 | USB-Laufwerk | bleibt als Notlösung; ausgegraut, solange die App verbunden ist |
 
@@ -96,6 +96,15 @@ Geplante Modulstruktur:
 ## Konfigurations-App (Makropad Studio)
 
 Grundsatz: **Alles wird auf dem Gerät gespeichert**, das Makropad funktioniert ohne App.
+
+Eine Oberfläche (SvelteKit, Ordner `app/`) für zwei Wege:
+- **Web-App** (GitHub Pages, Chrome/Edge): Verbindung über die Web Serial API, keine Installation.
+  Firefox/Safari können kein Web Serial.
+- **Desktop-App** (Tauri): dieselbe Oberfläche, Verbindung über den Rust-Teil; nur sie kann den Live-Betrieb.
+
+Gemeinsam: Protokoll (Anfragen, Ping, Upload) in TypeScript, GIF-Umwandlung als WebAssembly (Rust-Crate `app/gifconv`),
+Vorschau-Zwischenspeicher in IndexedDB. Plattformabhängig ist nur der Port (Web Serial bzw. Tauri-Befehle `serial_*`).
+
 Die App hat zwei Betriebsarten:
 1. **Einstellen:** öffnen, konfigurieren, schließen.
 2. **Live-Daten (optional, Schalter):** läuft im Hintergrund (Taskleiste / Menüleiste, optional Autostart) und
@@ -149,8 +158,10 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 2. ✅ App-Grundgerüst (Tauri, Ordner `app/`): Gerät finden/verbinden, Einstellungen, Makro-Editor mit Aufnahme und Vorschau, Konsole
 3. ✅ GIF-Verwaltung: hochladen mit Umwandlung (Rust `gifconv.rs`: 240×240 Füllen/Einpassen, nur geänderte Bereiche pro Frame, bei Übergröße jedes zweite Bild weglassen), Vorschau (auf der Festplatte zwischengespeichert), löschen, an/aus.
    Serielle Ausgaben der Firmware laufen über `out::` mit Zeitlimit (`Serial.write()` hängt sonst, wenn der PC nicht liest); die App liest und schreibt in einem einzigen Thread (Windows arbeitet Lese- und Schreibzugriffe auf einen Port nacheinander ab) und schreibt mit langem Zeitlimit (ein abgelaufener Schreibvorgang verdoppelte Bytes).
-4. Live-Betrieb: Hintergrundmodus, Autostart, Lautstärke in %, Profile pro Programm
-5. Verteilung: GitHub-Actions-Builds für Windows + macOS, danach Firmware-Update über die App
+4. Web-App: Oberfläche ohne Tauri-Abhängigkeit (Port-Schicht Web Serial / Tauri), GIF-Umwandlung als WebAssembly,
+   Veröffentlichung auf GitHub Pages per GitHub Actions
+5. Live-Betrieb (nur Desktop-App): Hintergrundmodus, Autostart, Lautstärke in %, Profile pro Programm
+6. Verteilung: Desktop-Builds für Windows + macOS per GitHub Actions; Firmware-Update aus der Web-App (ESP Web Tools / esptool-js)
 
 Voraussetzung für die App: Rust + Node.js auf dem Entwicklungs-PC (Installation erst nach Rückfrage).
 
@@ -158,6 +169,7 @@ Voraussetzung für die App: Rust + Node.js auf dem Entwicklungs-PC (Installation
 
 - macOS-Unterstützung testen (Medientasten funktionieren bereits; Makro-Tastenkombis Strg → Cmd)
 - Optional: Uhr (WLAN/NTP oder vom PC), Bluetooth, Gehäuse
+- Externe Switches: zusätzliche Tasten am Gerät anschließen (freie GPIOs prüfen), in der App mit Makros belegen
 
 ## Arbeitsweise
 
