@@ -3,9 +3,17 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 
+#include "mode.h"
+
 // Einstellungen: Werte, Anzeige-Texte, Aenderung und dauerhafte Speicherung (NVS).
 // Aenderungen wirken sofort (Helligkeit, LEDs, USB-Laufwerk ...).
 namespace settings {
+
+// LEDs im Bildschirmschoner
+enum class LedIdle : uint8_t { Off, Dim, Breathe, Circle };
+constexpr int LED_IDLE_COUNT = 4;
+// Grundlicht im Betrieb (LEDs dauerhaft an)
+constexpr int LED_AMBIENT_COUNT = 4;  // Aus, Schwach, Mittel, Hell
 
 struct Values {
   uint8_t brightness;   // Display-Helligkeit in Prozent (10..100)
@@ -13,6 +21,16 @@ struct Values {
   uint8_t saverIndex;   // Index in die Liste der Bildschirmschoner-Zeiten
   uint8_t sleepIndex;   // Index in die Liste der Ruhezustand-Zeiten
   bool scrollReverse;   // Scrollrichtung umkehren
+  // --- Farben (0xRRGGBB) ---
+  uint32_t modeColors[MODE_COUNT];  // Akzentfarbe je Modus (Display und LEDs)
+  bool ledFixed;                    // LEDs immer in ledColor statt in der Modusfarbe
+  uint32_t ledColor;
+  uint32_t muteColor;               // Stumm (Display und LEDs)
+  uint32_t macroColor;              // Makro-Seite und Aufblitzen beim Ausfuehren
+  // --- LED-Verhalten ---
+  uint8_t flashIndex;               // Dauer des Aufleuchtens (Index in die Liste)
+  uint8_t ambientIndex;             // Grundlicht 0 = aus .. 3 = hell
+  LedIdle ledIdle;
 };
 
 // Gespeicherte Werte laden (ohne sie anzuwenden)
@@ -24,6 +42,14 @@ const Values &get();
 uint32_t screensaverDelayMs();
 // Ruhezustand (Display aus) nach so vielen ms ohne Bedienung; 0 = nie
 uint32_t sleepDelayMs();
+// Akzentfarbe eines Modus (Display)
+uint32_t modeColor(Mode m);
+// Farbe der LEDs im Modus m (feste LED-Farbe oder Modusfarbe)
+uint32_t ledColor(Mode m);
+// Dauer des Aufleuchtens in ms
+uint16_t ledFlashMs();
+// Grundlicht als Anteil 0..255 der LED-Helligkeit; 0 = aus
+uint8_t ledAmbientShare();
 
 // ---------- Einstellungsseite ----------
 int count();
@@ -40,6 +66,8 @@ bool isOn(int item);
 int valuePercent(int item);
 // Zusatzzeile unter dem Wert (z. B. Speicherplatz); leer = keine
 String detailText(int item);
+// Eigene Farbe fuer Wert und Ring (z. B. LED-Farbe), -1 = Standardfarben
+int32_t valueColor(int item, Mode current);
 
 void toggle(int item);
 void adjust(int item, int delta);
@@ -49,7 +77,8 @@ void save();
 // ---------- Austausch mit der PC-App ----------
 // Werte + Auswahllisten (Zeiten in Sekunden, 0 = aus)
 void toJson(JsonObject out);
-// Nur die enthaltenen Werte aendern, anwenden und speichern; Zeiten werden auf die naechste Stufe gerundet
+// Nur die enthaltenen Werte aendern, anwenden und speichern; Zeiten werden auf die naechste Stufe gerundet.
+// Farben: Zahlen 0xRRGGBB
 void fromJson(JsonObjectConst in);
 
 }  // namespace settings

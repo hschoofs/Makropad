@@ -88,14 +88,14 @@ static int settingsAccel(int8_t delta) {
 static void runMacro(int index) {
   macros::run(index);
   ui::macroExecuted(index);
-  leds::onColor(config::MACRO_COLOR);
+  leds::onColor(settings::get().macroColor);
   out::printf("[%7lu] Makro: %s\n", millis(), macros::get(index).name.c_str());
 }
 
 static void setMode(Mode m) {
   mode = m;
   ui::setMode(m);
-  leds::onMode(modeInfo(m).color);
+  leds::onMode(m);
   out::printf("[%7lu] Modus: %s\n", millis(), modeInfo(m).name);
 }
 
@@ -303,7 +303,9 @@ void loop() {
   }
 
   ui::update();
-  // Bildschirmschoner: LEDs gedimmt an; Ruhezustand: aus
-  leds::setIdle(ui::screensaverActive() && !ui::isSleeping());
+  // LEDs: im Bildschirmschoner Effekt laut Einstellung, im Ruhezustand aus
+  leds::setState(ui::isSleeping() ? leds::State::Off
+                 : ui::screensaverActive() ? leds::State::Idle
+                                           : leds::State::Active);
   leds::update();
 }

@@ -39,6 +39,17 @@ export interface DeviceSettings {
   sleep_s: number;
   sleep_options_s: number[];
   scroll_reverse: boolean;
+  // Farben als Zahl 0xRRGGBB
+  mode_colors: number[]; // Lautstärke, Scrollen, Zoom
+  led_fixed: boolean; // LEDs immer in led_color statt in der Modusfarbe
+  led_color: number;
+  mute_color: number;
+  macro_color: number;
+  led_palette: number[]; // Farben, die am Gerät auswählbar sind
+  led_flash_ms: number;
+  led_flash_options_ms: number[];
+  led_ambient: number; // 0 = aus, 1 = schwach, 2 = mittel, 3 = hell
+  led_idle: number; // 0 = aus, 1 = gedimmt, 2 = atmen, 3 = kreisen
 }
 
 export interface Macro {

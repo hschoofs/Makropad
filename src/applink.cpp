@@ -117,7 +117,7 @@ const char *cmdRunMacro(JsonObjectConst req, JsonObject) {
   const int index = req["index"] | -1;
   if (index < 0 || index >= macros::count()) return "bad_index";
   macros::run(index);
-  leds::onColor(config::MACRO_COLOR);
+  leds::onColor(settings::get().macroColor);
   return nullptr;
 }
 

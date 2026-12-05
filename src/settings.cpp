@@ -12,7 +12,20 @@
 
 namespace {
 
-enum Item { USB_DRIVE, BRIGHTNESS, LEDS, SCREENSAVER, SLEEP, SCROLL_DIRECTION, ITEM_COUNT };
+// Reihenfolge auf der Einstellungsseite: Display, LEDs, Bedienung, USB-Laufwerk zuletzt
+enum Item {
+  BRIGHTNESS,
+  SCREENSAVER,
+  SLEEP,
+  LEDS,
+  LED_COLOR,
+  LED_DURATION,
+  LED_AMBIENT,
+  LED_IDLE,
+  SCROLL_DIRECTION,
+  USB_DRIVE,
+  ITEM_COUNT
+};
 
 const uint32_t SAVER_DELAYS_MS[] = {5000, 10000, 30000, 60000, 300000, 0};
 const char *const SAVER_TEXTS[] = {"5 s", "10 s", "30 s", "1 min", "5 min", "Aus"};
@@ -26,12 +39,53 @@ constexpr int SLEEP_DEFAULT_INDEX = 2;  // 15 min
 
 constexpr int BRIGHTNESS_MIN = 5;  // darunter ist das Display praktisch schwarz
 
-settings::Values values = {config::DISPLAY_BRIGHTNESS, config::LED_DEFAULT_LEVEL, 0, SLEEP_DEFAULT_INDEX, config::SCROLL_REVERSE};
+// Dauer des Aufleuchtens
+const uint16_t FLASH_MS[] = {200, 300, 500, 800, 1200, 2000};
+const char *const FLASH_TEXTS[] = {"0,2 s", "0,3 s", "0,5 s", "0,8 s", "1,2 s", "2 s"};
+constexpr int FLASH_COUNT = sizeof(FLASH_MS) / sizeof(FLASH_MS[0]);
+constexpr int FLASH_DEFAULT_INDEX = 2;
+
+// Grundlicht: Anteil der LED-Helligkeit
+const uint8_t AMBIENT_SHARES[settings::LED_AMBIENT_COUNT] = {0, 12, 40, 100};
+const char *const AMBIENT_TEXTS[settings::LED_AMBIENT_COUNT] = {"Aus", "Schwach", "Mittel", "Hell"};
+
+const char *const IDLE_TEXTS[settings::LED_IDLE_COUNT] = {"Aus", "Gedimmt", "Atmen", "Kreisen"};
+
+// Feste LED-Farben zur Auswahl am Geraet (in der App ist jede Farbe moeglich)
+struct NamedColor {
+  const char *name;
+  uint32_t rgb;
+};
+const NamedColor PALETTE[] = {
+    {"Rot", 0xE5484D},  {"Orange", 0xF76B15}, {"Gelb", 0xFFC53D}, {"Grün", 0x2EBD59}, {"Türkis", 0x00C2D1},
+    {"Blau", 0x3E63DD}, {"Lila", 0x8E4EC6},   {"Pink", 0xD6409F}, {"Weiß", 0xFFFFFF},
+};
+constexpr int PALETTE_COUNT = sizeof(PALETTE) / sizeof(PALETTE[0]);
+
+settings::Values values = {
+    config::DISPLAY_BRIGHTNESS,
+    config::LED_DEFAULT_LEVEL,
+    0,
+    SLEEP_DEFAULT_INDEX,
+    config::SCROLL_REVERSE,
+    {modeInfo(Mode::Volume).color, modeInfo(Mode::Scroll).color, modeInfo(Mode::Zoom).color},
+    false,
+    0x3E63DD,
+    config::LED_COLOR_MUTE,
+    config::MACRO_COLOR,
+    FLASH_DEFAULT_INDEX,
+    0,
+    settings::LedIdle::Dim,
+};
 bool unsaved = false;
 Preferences prefs;
 
 int clampInt(int v, int lo, int hi) {
   return v < lo ? lo : (v > hi ? hi : v);
+}
+
+uint32_t clampColor(uint32_t rgb) {
+  return rgb & 0xFFFFFF;
 }
 
 // Index der Stufe, die am naechsten an 'seconds' liegt (0 = aus passt nur genau)
@@ -50,10 +104,27 @@ int nearestIndex(const uint32_t *delaysMs, int count, uint32_t seconds) {
   return best;
 }
 
+int nearestFlash(uint32_t ms) {
+  int best = 0;
+  for (int i = 1; i < FLASH_COUNT; ++i) {
+    if (abs((int)FLASH_MS[i] - (int)ms) < abs((int)FLASH_MS[best] - (int)ms)) best = i;
+  }
+  return best;
+}
+
 void addOptions(JsonArray out, const uint32_t *delaysMs, int count) {
   for (int i = 0; i < count; ++i) {
     out.add(delaysMs[i] / 1000);
   }
+}
+
+// Auswahl der LED-Farbe am Geraet: 0 = Modusfarbe, 1.. = Palette; -1 = eigene Farbe aus der App
+int colorChoice() {
+  if (!values.ledFixed) return 0;
+  for (int i = 0; i < PALETTE_COUNT; ++i) {
+    if (PALETTE[i].rgb == values.ledColor) return i + 1;
+  }
+  return -1;
 }
 
 }  // namespace
@@ -67,6 +138,18 @@ void begin() {
   values.saverIndex = clampInt(prefs.getUChar("saver", values.saverIndex), 0, SAVER_COUNT - 1);
   values.sleepIndex = clampInt(prefs.getUChar("sleep", values.sleepIndex), 0, SLEEP_COUNT - 1);
   values.scrollReverse = prefs.getBool("scrollrev", values.scrollReverse);
+  char key[8];
+  for (int m = 0; m < MODE_COUNT; ++m) {
+    snprintf(key, sizeof(key), "mcol%d", m);
+    values.modeColors[m] = clampColor(prefs.getUInt(key, values.modeColors[m]));
+  }
+  values.ledFixed = prefs.getBool("ledfixed", values.ledFixed);
+  values.ledColor = clampColor(prefs.getUInt("ledcol", values.ledColor));
+  values.muteColor = clampColor(prefs.getUInt("mutecol", values.muteColor));
+  values.macroColor = clampColor(prefs.getUInt("macrocol", values.macroColor));
+  values.flashIndex = clampInt(prefs.getUChar("ledflash", values.flashIndex), 0, FLASH_COUNT - 1);
+  values.ambientIndex = clampInt(prefs.getUChar("ledambient", values.ambientIndex), 0, LED_AMBIENT_COUNT - 1);
+  values.ledIdle = (LedIdle)clampInt(prefs.getUChar("ledidle", (uint8_t)values.ledIdle), 0, LED_IDLE_COUNT - 1);
   prefs.end();
 }
 
@@ -87,30 +170,54 @@ uint32_t sleepDelayMs() {
   return SLEEP_DELAYS_MS[values.sleepIndex];
 }
 
+uint32_t modeColor(Mode m) {
+  return values.modeColors[static_cast<int>(m)];
+}
+
+uint32_t ledColor(Mode m) {
+  return values.ledFixed ? values.ledColor : modeColor(m);
+}
+
+uint16_t ledFlashMs() {
+  return FLASH_MS[values.flashIndex];
+}
+
+uint8_t ledAmbientShare() {
+  return AMBIENT_SHARES[values.ambientIndex];
+}
+
 int count() {
   return ITEM_COUNT;
 }
 
 const char *name(int item) {
   switch (item) {
-    case USB_DRIVE: return "USB-Laufwerk";
     case BRIGHTNESS: return "Helligkeit";
-    case LEDS: return "LEDs";
     case SCREENSAVER: return "Bildschirmschoner";
     case SLEEP: return "Ruhezustand";
+    case LEDS: return "LED-Helligkeit";
+    case LED_COLOR: return "LED-Farbe";
+    case LED_DURATION: return "LED-Dauer";
+    case LED_AMBIENT: return "LED-Grundlicht";
+    case LED_IDLE: return "LEDs im Schoner";
     case SCROLL_DIRECTION: return "Scrollrichtung";
+    case USB_DRIVE: return "USB-Laufwerk";
   }
   return "";
 }
 
 const char *symbol(int item) {
   switch (item) {
-    case USB_DRIVE: return LV_SYMBOL_USB;
     case BRIGHTNESS: return LV_SYMBOL_IMAGE;
-    case LEDS: return LV_SYMBOL_CHARGE;
     case SCREENSAVER: return LV_SYMBOL_PLAY;
     case SLEEP: return LV_SYMBOL_POWER;
+    case LEDS: return LV_SYMBOL_CHARGE;
+    case LED_COLOR: return LV_SYMBOL_TINT;
+    case LED_DURATION: return LV_SYMBOL_LOOP;
+    case LED_AMBIENT: return LV_SYMBOL_EYE_OPEN;
+    case LED_IDLE: return LV_SYMBOL_SHUFFLE;
     case SCROLL_DIRECTION: return LV_SYMBOL_UP LV_SYMBOL_DOWN;
+    case USB_DRIVE: return LV_SYMBOL_USB;
   }
   return "";
 }
@@ -125,24 +232,34 @@ bool isToggle(int item) {
 
 String valueText(int item) {
   switch (item) {
+    case BRIGHTNESS: return String(values.brightness) + " %";
+    case SCREENSAVER: return SAVER_TEXTS[values.saverIndex];
+    case SLEEP: return SLEEP_TEXTS[values.sleepIndex];
+    case LEDS: return values.ledLevel == 0 ? String("Aus") : String(values.ledLevel) + " %";
+    case LED_COLOR: {
+      const int choice = colorChoice();
+      if (choice == 0) return "Modusfarbe";
+      return choice > 0 ? PALETTE[choice - 1].name : "Eigene";
+    }
+    case LED_DURATION: return FLASH_TEXTS[values.flashIndex];
+    case LED_AMBIENT: return AMBIENT_TEXTS[values.ambientIndex];
+    case LED_IDLE: return IDLE_TEXTS[(int)values.ledIdle];
+    case SCROLL_DIRECTION: return values.scrollReverse ? "Umgekehrt" : "Normal";
     case USB_DRIVE:
       if (applink::appConnected()) return "Gesperrt";
       return storage::driveEnabled() ? "An" : "Aus";
-    case BRIGHTNESS: return String(values.brightness) + " %";
-    case LEDS: return values.ledLevel == 0 ? String("Aus") : String(values.ledLevel) + " %";
-    case SCREENSAVER: return SAVER_TEXTS[values.saverIndex];
-    case SLEEP: return SLEEP_TEXTS[values.sleepIndex];
-    case SCROLL_DIRECTION: return values.scrollReverse ? "Umgekehrt" : "Normal";
   }
   return "";
 }
 
 bool isOn(int item) {
   switch (item) {
-    case USB_DRIVE: return storage::driveEnabled();
-    case LEDS: return values.ledLevel > 0;
     case SCREENSAVER: return screensaverDelayMs() != 0;
     case SLEEP: return sleepDelayMs() != 0;
+    case LEDS: return values.ledLevel > 0;
+    case LED_AMBIENT: return values.ambientIndex > 0;
+    case LED_IDLE: return values.ledIdle != LedIdle::Off;
+    case USB_DRIVE: return storage::driveEnabled();
   }
   return true;
 }
@@ -150,27 +267,41 @@ bool isOn(int item) {
 int valuePercent(int item) {
   switch (item) {
     case BRIGHTNESS: return values.brightness;
-    case LEDS: return values.ledLevel;
     case SCREENSAVER: return values.saverIndex * 100 / (SAVER_COUNT - 1);
     case SLEEP: return values.sleepIndex * 100 / (SLEEP_COUNT - 1);
+    case LEDS: return values.ledLevel;
+    case LED_COLOR: return 100;  // voller Ring in der gewaehlten Farbe
+    case LED_DURATION: return values.flashIndex * 100 / (FLASH_COUNT - 1);
+    case LED_AMBIENT: return values.ambientIndex * 100 / (LED_AMBIENT_COUNT - 1);
   }
   return -1;
 }
 
 String detailText(int item) {
   switch (item) {
+    case SLEEP:
+      return sleepDelayMs() ? "Display aus ohne Bedienung" : "";
+    case LED_COLOR:
+      return values.ledFixed ? "für alle Modi" : "je nach Modus";
+    case LED_DURATION:
+      return "Aufleuchten beim Bedienen";
+    case LED_AMBIENT:
+      return values.ambientIndex ? "LEDs leuchten dauerhaft" : "nur beim Bedienen";
+    case SCROLL_DIRECTION:
+      return values.scrollReverse ? "Rechts drehen = hoch" : "Rechts drehen = runter";
     case USB_DRIVE: {
       if (applink::appConnected()) return "App verbunden";
       char text[48];
       snprintf(text, sizeof(text), "%d GIFs, %.1f MB frei", gifs::count(), storage::freeKB() / 1024.0f);
       return text;
     }
-    case SLEEP:
-      return sleepDelayMs() ? "Display aus ohne Bedienung" : "";
-    case SCROLL_DIRECTION:
-      return values.scrollReverse ? "Rechts drehen = hoch" : "Rechts drehen = runter";
   }
   return "";
+}
+
+int32_t valueColor(int item, Mode current) {
+  if (item == LED_COLOR) return ledColor(current);
+  return -1;
 }
 
 void toggle(int item) {
@@ -189,20 +320,42 @@ void toggle(int item) {
 }
 
 void adjust(int item, int delta) {
+  const int step = delta > 0 ? 1 : -1;
   switch (item) {
     case BRIGHTNESS:
       values.brightness = clampInt(values.brightness + delta, BRIGHTNESS_MIN, 100);
       display::setBrightness(values.brightness);
       break;
+    case SCREENSAVER:
+      values.saverIndex = clampInt(values.saverIndex + step, 0, SAVER_COUNT - 1);
+      break;
+    case SLEEP:
+      values.sleepIndex = clampInt(values.sleepIndex + step, 0, SLEEP_COUNT - 1);
+      break;
     case LEDS:
       values.ledLevel = clampInt(values.ledLevel + delta, 0, 100);
       leds::onAction();  // Vorschau
       break;
-    case SCREENSAVER:
-      values.saverIndex = clampInt(values.saverIndex + (delta > 0 ? 1 : -1), 0, SAVER_COUNT - 1);
+    case LED_COLOR: {
+      // 0 = Modusfarbe, 1..PALETTE_COUNT = feste Farbe; eine eigene Farbe aus der App wird beim Drehen ersetzt
+      const int current = colorChoice();
+      const int next = current < 0 ? (step > 0 ? 1 : 0) : clampInt(current + step, 0, PALETTE_COUNT);
+      values.ledFixed = next > 0;
+      if (next > 0) values.ledColor = PALETTE[next - 1].rgb;
+      leds::onAction();
       break;
-    case SLEEP:
-      values.sleepIndex = clampInt(values.sleepIndex + (delta > 0 ? 1 : -1), 0, SLEEP_COUNT - 1);
+    }
+    case LED_DURATION:
+      values.flashIndex = clampInt(values.flashIndex + step, 0, FLASH_COUNT - 1);
+      leds::onAction();
+      break;
+    case LED_AMBIENT:
+      values.ambientIndex = clampInt(values.ambientIndex + step, 0, LED_AMBIENT_COUNT - 1);
+      leds::refresh();
+      break;
+    case LED_IDLE:
+      values.ledIdle = (LedIdle)clampInt((int)values.ledIdle + step, 0, LED_IDLE_COUNT - 1);
+      leds::previewIdle();
       break;
     default:
       return;
@@ -218,6 +371,18 @@ void save() {
   prefs.putUChar("saver", values.saverIndex);
   prefs.putUChar("sleep", values.sleepIndex);
   prefs.putBool("scrollrev", values.scrollReverse);
+  char key[8];
+  for (int m = 0; m < MODE_COUNT; ++m) {
+    snprintf(key, sizeof(key), "mcol%d", m);
+    prefs.putUInt(key, values.modeColors[m]);
+  }
+  prefs.putBool("ledfixed", values.ledFixed);
+  prefs.putUInt("ledcol", values.ledColor);
+  prefs.putUInt("mutecol", values.muteColor);
+  prefs.putUInt("macrocol", values.macroColor);
+  prefs.putUChar("ledflash", values.flashIndex);
+  prefs.putUChar("ledambient", values.ambientIndex);
+  prefs.putUChar("ledidle", (uint8_t)values.ledIdle);
   prefs.end();
   unsaved = false;
 }
@@ -231,6 +396,20 @@ void toJson(JsonObject out) {
   out["sleep_s"] = SLEEP_DELAYS_MS[values.sleepIndex] / 1000;
   addOptions(out["sleep_options_s"].to<JsonArray>(), SLEEP_DELAYS_MS, SLEEP_COUNT);
   out["scroll_reverse"] = values.scrollReverse;
+
+  JsonArray modeColors = out["mode_colors"].to<JsonArray>();
+  for (int m = 0; m < MODE_COUNT; ++m) modeColors.add(values.modeColors[m]);
+  out["led_fixed"] = values.ledFixed;
+  out["led_color"] = values.ledColor;
+  out["mute_color"] = values.muteColor;
+  out["macro_color"] = values.macroColor;
+  JsonArray palette = out["led_palette"].to<JsonArray>();
+  for (const NamedColor &c : PALETTE) palette.add(c.rgb);
+  out["led_flash_ms"] = FLASH_MS[values.flashIndex];
+  JsonArray flashOptions = out["led_flash_options_ms"].to<JsonArray>();
+  for (uint16_t ms : FLASH_MS) flashOptions.add(ms);
+  out["led_ambient"] = values.ambientIndex;
+  out["led_idle"] = (int)values.ledIdle;
 }
 
 void fromJson(JsonObjectConst in) {
@@ -240,7 +419,6 @@ void fromJson(JsonObjectConst in) {
   }
   if (in["leds"].is<int>()) {
     values.ledLevel = clampInt(in["leds"].as<int>(), 0, 100);
-    leds::refresh();
   }
   if (in["screensaver_s"].is<uint32_t>()) {
     values.saverIndex = nearestIndex(SAVER_DELAYS_MS, SAVER_COUNT, in["screensaver_s"].as<uint32_t>());
@@ -251,6 +429,20 @@ void fromJson(JsonObjectConst in) {
   if (in["scroll_reverse"].is<bool>()) {
     values.scrollReverse = in["scroll_reverse"].as<bool>();
   }
+  if (in["mode_colors"].is<JsonArrayConst>()) {
+    JsonArrayConst colors = in["mode_colors"].as<JsonArrayConst>();
+    for (int m = 0; m < MODE_COUNT && m < (int)colors.size(); ++m) {
+      if (colors[m].is<uint32_t>()) values.modeColors[m] = clampColor(colors[m].as<uint32_t>());
+    }
+  }
+  if (in["led_fixed"].is<bool>()) values.ledFixed = in["led_fixed"].as<bool>();
+  if (in["led_color"].is<uint32_t>()) values.ledColor = clampColor(in["led_color"].as<uint32_t>());
+  if (in["mute_color"].is<uint32_t>()) values.muteColor = clampColor(in["mute_color"].as<uint32_t>());
+  if (in["macro_color"].is<uint32_t>()) values.macroColor = clampColor(in["macro_color"].as<uint32_t>());
+  if (in["led_flash_ms"].is<uint32_t>()) values.flashIndex = nearestFlash(in["led_flash_ms"].as<uint32_t>());
+  if (in["led_ambient"].is<int>()) values.ambientIndex = clampInt(in["led_ambient"].as<int>(), 0, LED_AMBIENT_COUNT - 1);
+  if (in["led_idle"].is<int>()) values.ledIdle = (LedIdle)clampInt(in["led_idle"].as<int>(), 0, LED_IDLE_COUNT - 1);
+  leds::refresh();
   unsaved = true;
   save();
 }

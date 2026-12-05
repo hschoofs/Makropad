@@ -140,6 +140,10 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 - Zeilen, die nicht mit `{` beginnen, sind Protokollausgaben (Konsole der App)
 - Befehle: `info`, `ping`, `get_settings`, `set_settings`, `get_macros`, `set_macros`, `run_macro`,
   `list_gifs`, `set_gif`, `delete`, `upload_begin` / `upload_chunk` (Base64) / `upload_end`, `read` (Datei in Teilen)
+- Einstellungen (`get_settings` / `set_settings`): `brightness`, `leds`, `screensaver_s`, `sleep_s`, `scroll_reverse`,
+  Farben als Zahl 0xRRGGBB: `mode_colors` (Lautstärke, Scrollen, Zoom), `led_fixed` + `led_color`, `mute_color`, `macro_color`;
+  LEDs: `led_flash_ms` (Dauer des Aufleuchtens), `led_ambient` (Grundlicht 0–3), `led_idle` (Schoner: aus/gedimmt/atmen/kreisen);
+  nur lesend: `*_options_*`, `led_palette` (am Gerät wählbare Farben)
 - Später (Live): `live` mit `volume`, `muted`, `app`
 - Die App gilt als verbunden, solange innerhalb von 5 s eine Nachricht kommt (`ping` alle 2 s);
   dann ist das USB-Laufwerk ausgegraut bzw. wird geschlossen.
@@ -169,7 +173,13 @@ Voraussetzung für die App: Rust + Node.js auf dem Entwicklungs-PC (Installation
 
 - macOS-Unterstützung testen (Medientasten funktionieren bereits; Makro-Tastenkombis Strg → Cmd)
 - Optional: Uhr (WLAN/NTP oder vom PC), Bluetooth, Gehäuse
-- Externe Switches: zusätzliche Tasten am Gerät anschließen (freie GPIOs prüfen), in der App mit Makros belegen
+- Externe Switches: zusätzliche Tasten am Gerät anschließen, in der App mit Makros belegen.
+  Ohne Löten frei: I2C-Stecker GPIO 38 (SDA) / 39 (SCL), UART-Stecker GPIO 43 (TX) / 44 (RX), je MX1.25 4-polig,
+  mit Pegelwandler und Pull-ups (Taster gegen GND). Mehr als 4 Taster: Port-Expander am I2C-Stecker (z. B. MCP23017).
+  Vorher Pin-Reihenfolge und Spannung (3,3 V / 5 V) am Stecker messen.
+- ✅ LED-Ring einstellen (Gerätemenü + App): LED-Farbe (Modusfarbe oder feste Farbe), Dauer des Aufleuchtens,
+  Grundlicht, Effekt im Bildschirmschoner (aus/gedimmt/atmen/kreisen); in der App zusätzlich eigene Farben für
+  Modi, Stumm und Makros. Gerätemenü neu sortiert (Display, LEDs, Scrollrichtung, USB-Laufwerk zuletzt).
 
 ## Arbeitsweise
 

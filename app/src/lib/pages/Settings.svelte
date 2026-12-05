@@ -53,6 +53,48 @@
     }
   }
 
+  // ---------- LEDs und Farben ----------
+  const MODE_NAMES = ["Lautstärke", "Scrollen", "Zoom"];
+  const DEFAULT_COLORS = { mode_colors: [0x2ebd59, 0x8e4ec6, 0xf76b15], mute_color: 0xe5484d, macro_color: 0x3e63dd };
+  const AMBIENT_TEXTS = ["Aus", "Schwach", "Mittel", "Hell"];
+  const IDLE_TEXTS = ["Aus", "Gedimmt", "Atmen", "Kreisen"];
+
+  // Aeltere Firmware kennt die LED-Einstellungen noch nicht
+  const hasLedConfig = $derived(!!settings && Array.isArray(settings.mode_colors));
+
+  function hex(color: number) {
+    return "#" + color.toString(16).padStart(6, "0");
+  }
+
+  function fromHex(text: string) {
+    return parseInt(text.slice(1), 16);
+  }
+
+  function setModeColor(index: number, color: number) {
+    if (!settings) return;
+    const colors = [...settings.mode_colors];
+    colors[index] = color;
+    change("mode_colors", colors);
+  }
+
+  function resetColors() {
+    change("mode_colors", [...DEFAULT_COLORS.mode_colors]);
+    change("mute_color", DEFAULT_COLORS.mute_color);
+    change("macro_color", DEFAULT_COLORS.macro_color);
+  }
+
+  const colorsAreDefault = $derived(
+    !!settings &&
+      hasLedConfig &&
+      settings.mode_colors.every((c, i) => c === DEFAULT_COLORS.mode_colors[i]) &&
+      settings.mute_color === DEFAULT_COLORS.mute_color &&
+      settings.macro_color === DEFAULT_COLORS.macro_color,
+  );
+
+  function secondsText(ms: number) {
+    return `${(ms / 1000).toLocaleString("de-DE")} s`;
+  }
+
   function durationText(seconds: number) {
     if (seconds === 0) return "Aus";
     if (seconds < 60) return `${seconds} Sekunden`;
@@ -146,7 +188,116 @@
             <span class="value">{settings.leds === 0 ? "Aus" : `${settings.leds} %`}</span>
           </div>
         </div>
+        {#if hasLedConfig}
+          <div class="row wrap">
+            <div class="row-icon"><Icon name="tint" size={18} /></div>
+            <div class="row-text">
+              <span class="row-name">Farbe</span>
+              <span class="hint">
+                {settings.led_fixed ? "Eine Farbe für alle Modi" : "Farbe des jeweiligen Modus (siehe Farben)"}
+              </span>
+            </div>
+            <div class="segmented" role="group" aria-label="LED-Farbe">
+              <button class:on={!settings.led_fixed} onclick={() => change("led_fixed", false)}>Modusfarben</button>
+              <button class:on={settings.led_fixed} onclick={() => change("led_fixed", true)}>Eine Farbe</button>
+            </div>
+            {#if settings.led_fixed}
+              <div class="swatches">
+                {#each settings.led_palette as color (color)}
+                  <button
+                    class="swatch"
+                    class:on={settings.led_color === color}
+                    style:background={hex(color)}
+                    aria-label={hex(color)}
+                    onclick={() => change("led_color", color)}
+                  ></button>
+                {/each}
+                <label class="swatch custom" class:on={!settings.led_palette.includes(settings.led_color)} title="Eigene Farbe">
+                  <input
+                    type="color"
+                    value={hex(settings.led_color)}
+                    oninput={(e) => change("led_color", fromHex(e.currentTarget.value))}
+                  />
+                  <span style:background={settings.led_palette.includes(settings.led_color) ? "" : hex(settings.led_color)}>+</span>
+                </label>
+              </div>
+            {/if}
+          </div>
+          <div class="row">
+            <div class="row-icon"><Icon name="loop" size={16} /></div>
+            <div class="row-text">
+              <span class="row-name">Dauer</span>
+              <span class="hint">So lange leuchten die LEDs beim Bedienen nach</span>
+            </div>
+            <select
+              class="input select"
+              value={settings.led_flash_ms}
+              onchange={(e) => change("led_flash_ms", +e.currentTarget.value)}
+            >
+              {#each settings.led_flash_options_ms as ms (ms)}
+                <option value={ms}>{secondsText(ms)}</option>
+              {/each}
+            </select>
+          </div>
+          <div class="row">
+            <div class="row-icon"><Icon name="eye_open" size={18} /></div>
+            <div class="row-text">
+              <span class="row-name">Grundlicht</span>
+              <span class="hint">LEDs leuchten im Betrieb dauerhaft in der LED-Farbe</span>
+            </div>
+            <div class="segmented" role="group" aria-label="Grundlicht">
+              {#each AMBIENT_TEXTS as text, i (text)}
+                <button class:on={settings.led_ambient === i} onclick={() => change("led_ambient", i)}>{text}</button>
+              {/each}
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-icon"><Icon name="shuffle" size={18} /></div>
+            <div class="row-text">
+              <span class="row-name">Im Bildschirmschoner</span>
+              <span class="hint">Im Ruhezustand sind die LEDs immer aus</span>
+            </div>
+            <div class="segmented" role="group" aria-label="LEDs im Bildschirmschoner">
+              {#each IDLE_TEXTS as text, i (text)}
+                <button class:on={settings.led_idle === i} onclick={() => change("led_idle", i)}>{text}</button>
+              {/each}
+            </div>
+          </div>
+        {/if}
       </section>
+
+      {#if hasLedConfig}
+        <section class="card">
+          <div class="card-head">
+            <div class="card-title">Farben</div>
+            <button class="btn small ghost" onclick={resetColors} disabled={colorsAreDefault}>Standard</button>
+          </div>
+          <p class="hint card-intro">Gelten für das Display und – bei „Modusfarben“ – für die LEDs.</p>
+          <div class="colors">
+            {#each MODE_NAMES as name, i (name)}
+              <label class="color-item">
+                <input
+                  type="color"
+                  value={hex(settings.mode_colors[i])}
+                  oninput={(e) => setModeColor(i, fromHex(e.currentTarget.value))}
+                />
+                <span class="color-dot" style:background={hex(settings.mode_colors[i])}></span>
+                <span>{name}</span>
+              </label>
+            {/each}
+            <label class="color-item">
+              <input type="color" value={hex(settings.mute_color)} oninput={(e) => change("mute_color", fromHex(e.currentTarget.value))} />
+              <span class="color-dot" style:background={hex(settings.mute_color)}></span>
+              <span>Stumm</span>
+            </label>
+            <label class="color-item">
+              <input type="color" value={hex(settings.macro_color)} oninput={(e) => change("macro_color", fromHex(e.currentTarget.value))} />
+              <span class="color-dot" style:background={hex(settings.macro_color)}></span>
+              <span>Makros</span>
+            </label>
+          </div>
+        </section>
+      {/if}
 
       <section class="card">
         <div class="card-title">Bedienung</div>
@@ -280,5 +431,111 @@
   }
   .switch.on span {
     transform: translateX(20px);
+  }
+  .row.wrap {
+    flex-wrap: wrap;
+  }
+  .segmented {
+    display: flex;
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    flex: none;
+  }
+  .segmented button {
+    height: 30px;
+    border: none;
+    background: transparent;
+    padding: 0 12px;
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .segmented button.on {
+    background: var(--panel-3);
+    color: var(--text);
+  }
+  .swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    width: 100%;
+    padding-left: 52px;
+  }
+  .swatch {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 0 0 2px var(--panel);
+    transition: box-shadow 0.15s;
+  }
+  .swatch.on {
+    box-shadow:
+      0 0 0 2px var(--panel),
+      0 0 0 4px var(--text);
+  }
+  .swatch.custom {
+    display: grid;
+    place-items: center;
+    background: var(--panel-3);
+    overflow: hidden;
+  }
+  .swatch.custom span {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 18px;
+    border-radius: 50%;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-intro {
+    margin: 4px 0 14px;
+  }
+  .colors {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+  }
+  .color-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .color-item:hover {
+    border-color: var(--border-strong);
+  }
+  .color-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    flex: none;
+  }
+  /* Farbwaehler des Systems; unsichtbar ueber dem Element, damit ein Klick ihn oeffnet */
+  input[type="color"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    border: none;
+    padding: 0;
   }
 </style>

@@ -11,17 +11,24 @@ namespace {
 
 Adafruit_NeoPixel strip(LED_RING_COUNT, PIN_LED_RING, NEO_GRB + NEO_KHZ800);
 
-// Aufblitzen einer LED, das ueber 'duration' zur Grundfarbe zurueck ausblendet
+// Aufleuchten einer LED, das ueber 'duration' zur Grundfarbe zurueck ausblendet
 struct Flash {
   uint32_t color = 0;
   uint32_t start = 0;
-  uint16_t duration = 0;  // 0 = kein Aufblitzen aktiv
+  uint16_t duration = 0;  // 0 = kein Aufleuchten aktiv
 };
 
+constexpr uint32_t PREVIEW_MS = 3000;    // Vorschau des Schoner-Effekts beim Einstellen
+constexpr uint32_t BREATHE_MS = 4000;    // ein Atemzug
+constexpr uint32_t CIRCLE_MS = 2500;     // eine Runde
+constexpr uint8_t EFFECT_MIN = 3;        // dunkelste Stufe der Effekte (Anteil 0..255)
+constexpr uint8_t EFFECT_MAX = 48;       // hellste Stufe der Effekte
+
 Flash flashes[LED_RING_COUNT];
-bool idle = false;
-uint32_t accent = config::LED_COLOR;  // Farbe des aktuellen Modus
+leds::State state = leds::State::Active;
+Mode mode = Mode::Volume;
 int position = 0;  // LED, die beim Drehen zuletzt aufgeleuchtet hat
+uint32_t previewUntil = 0;
 bool dirty = true;
 uint32_t lastShow = 0;
 
@@ -54,20 +61,67 @@ uint32_t mix(uint32_t a, uint32_t b, uint8_t t) {
   return ch(16) | ch(8) | ch(0);
 }
 
-uint32_t baseColor() {
-  return idle ? scale(accent, config::LED_BRIGHTNESS_IDLE) : 0;
+uint32_t accent() {
+  return settings::ledColor(mode);
 }
 
-void flash(int index, uint32_t rgb, uint8_t brightness, uint16_t duration) {
+leds::State effectiveState(uint32_t now) {
+  if (previewUntil != 0 && (int32_t)(previewUntil - now) > 0) return leds::State::Idle;
+  return state;
+}
+
+// Laeuft eine Animation, die regelmaessig neu gezeichnet werden muss?
+bool baseAnimated(uint32_t now) {
+  if (effectiveState(now) != leds::State::Idle) return false;
+  const settings::LedIdle idle = settings::get().ledIdle;
+  return idle == settings::LedIdle::Breathe || idle == settings::LedIdle::Circle;
+}
+
+// Farbe einer LED ohne Aufleuchten
+uint32_t baseColor(int index, uint32_t now) {
+  switch (effectiveState(now)) {
+    case leds::State::Off:
+      return 0;
+    case leds::State::Active: {
+      const uint8_t share = settings::ledAmbientShare();
+      return share ? scale(accent(), share) : 0;
+    }
+    case leds::State::Idle:
+      break;
+  }
+  switch (settings::get().ledIdle) {
+    case settings::LedIdle::Off:
+      return 0;
+    case settings::LedIdle::Dim:
+      return scale(accent(), config::LED_BRIGHTNESS_IDLE);
+    case settings::LedIdle::Breathe: {
+      const float phase = (now % BREATHE_MS) / (float)BREATHE_MS;
+      const float level = (1.0f - cosf(2.0f * PI * phase)) / 2.0f;
+      return scale(accent(), EFFECT_MIN + (uint8_t)(level * (EFFECT_MAX - EFFECT_MIN)));
+    }
+    case settings::LedIdle::Circle: {
+      // Ein Lichtpunkt wandert im Kreis; Nachbar-LEDs leuchten anteilig mit
+      float pos = (now % CIRCLE_MS) / (float)CIRCLE_MS * LED_RING_COUNT;
+      if (config::LED_RING_REVERSE) pos = LED_RING_COUNT - pos;
+      float distance = fabsf(index - pos);
+      distance = fminf(distance, LED_RING_COUNT - distance);
+      const float level = fmaxf(0.0f, 1.0f - distance / 1.5f);
+      return scale(accent(), EFFECT_MIN + (uint8_t)(level * (EFFECT_MAX - EFFECT_MIN)));
+    }
+  }
+  return 0;
+}
+
+void flash(int index, uint32_t rgb, uint8_t brightness) {
   flashes[index].color = scale(rgb, brightness);
   flashes[index].start = millis();
-  flashes[index].duration = duration;
+  flashes[index].duration = settings::ledFlashMs();
   dirty = true;
 }
 
-void flashAll(uint32_t rgb, uint8_t brightness, uint16_t duration) {
+void flashAll(uint32_t rgb, uint8_t brightness) {
   for (int i = 0; i < LED_RING_COUNT; ++i) {
-    flash(i, rgb, brightness, duration);
+    flash(i, rgb, brightness);
   }
 }
 
@@ -84,9 +138,13 @@ void begin() {
 
 void update() {
   const uint32_t now = millis();
-  bool animating = false;
+  bool animating = baseAnimated(now);
   for (const Flash &f : flashes) {
     animating |= f.duration != 0;
+  }
+  if (previewUntil != 0 && (int32_t)(previewUntil - now) <= 0) {
+    previewUntil = 0;  // Vorschau vorbei: einmal neu zeichnen
+    dirty = true;
   }
   if (!dirty && !animating) {
     return;
@@ -97,9 +155,9 @@ void update() {
   lastShow = now;
   dirty = false;
 
-  const uint32_t base = baseColor();
   for (int i = 0; i < LED_RING_COUNT; ++i) {
     Flash &f = flashes[i];
+    const uint32_t base = baseColor(i, now);
     uint32_t color = base;
     if (f.duration != 0) {
       const uint32_t elapsed = now - f.start;
@@ -119,38 +177,43 @@ void refresh() {
   dirty = true;
 }
 
-void setIdle(bool value) {
-  if (value != idle) {
-    idle = value;
+void setState(State value) {
+  if (value != state) {
+    state = value;
     dirty = true;
   }
+}
+
+void previewIdle() {
+  previewUntil = millis() + PREVIEW_MS;
+  if (previewUntil == 0) previewUntil = 1;
+  dirty = true;
+}
+
+void onMode(Mode m) {
+  mode = m;
+  flashAll(accent(), config::LED_BRIGHTNESS_ROTATE);
 }
 
 void onRotate(int steps) {
   const int dir = config::LED_RING_REVERSE ? -1 : 1;
   position = ((position + (steps > 0 ? dir : -dir)) % LED_RING_COUNT + LED_RING_COUNT) % LED_RING_COUNT;
-  flash(position, accent, config::LED_BRIGHTNESS_ROTATE, 500);
+  // Bei hellem Grundlicht muss die wandernde LED heller sein, sonst geht sie unter
+  const int ambient = settings::ledAmbientShare();
+  const uint8_t share = max<int>(config::LED_BRIGHTNESS_ROTATE, min(255, ambient * 2));
+  flash(position, accent(), share);
 }
 
 void onMute() {
-  flashAll(config::LED_COLOR_MUTE, config::LED_BRIGHTNESS_ACTIVE, 700);
+  flashAll(settings::get().muteColor, config::LED_BRIGHTNESS_ACTIVE);
 }
 
 void onAction() {
-  flashAll(accent, config::LED_BRIGHTNESS_ACTIVE, 500);
+  flashAll(accent(), config::LED_BRIGHTNESS_ACTIVE);
 }
 
 void onColor(uint32_t color) {
-  flashAll(color, config::LED_BRIGHTNESS_ACTIVE, 500);
-}
-
-}  // namespace leds
-
-namespace leds {
-
-void onMode(uint32_t color) {
-  accent = color;
-  flashAll(accent, config::LED_BRIGHTNESS_ROTATE, 600);
+  flashAll(color, config::LED_BRIGHTNESS_ACTIVE);
 }
 
 }  // namespace leds

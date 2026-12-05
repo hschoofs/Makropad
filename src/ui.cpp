@@ -18,7 +18,6 @@ namespace {
 const lv_color_t COLOR_BG = lv_color_black();
 const lv_color_t COLOR_TRACK = lv_color_hex(0x262626);
 const lv_color_t COLOR_DOT_OFF = lv_color_hex(0x404040);
-const lv_color_t COLOR_MUTE = lv_color_hex(0xE5484D);
 const lv_color_t COLOR_TEXT = lv_color_hex(0xEDEDED);
 
 // ---------- Modus ----------
@@ -26,7 +25,7 @@ Mode currentMode = Mode::Volume;
 lv_obj_t *dots[MODE_COUNT];
 
 lv_color_t modeColor() {
-  return lv_color_hex(modeInfo(currentMode).color);
+  return lv_color_hex(settings::modeColor(currentMode));
 }
 
 // ---------- Overlay ----------
@@ -233,7 +232,7 @@ const lv_color_t COLOR_HINT = lv_color_hex(0x8A8A8A);
 constexpr uint32_t SETTINGS_REFRESH_MS = 500;
 constexpr int GAUGE_ROTATION = 135;  // Ring fuer Zahlenwerte: 270 Grad, unten offen
 constexpr int GAUGE_SWEEP = 270;
-constexpr int MAX_SETTING_DOTS = 8;
+constexpr int MAX_SETTING_DOTS = 12;
 
 lv_obj_t *settingsPage;
 lv_obj_t *setSymbol;
@@ -308,8 +307,12 @@ void refreshSettings() {
   lv_label_set_text(setName, settings::name(i));
   lv_label_set_text(setValue, settings::valueText(i).c_str());
 
+  // Eigene Farbe (z. B. LED-Farbe) fuer Wert und Ring, sonst gruen beim Bearbeiten bzw. grau wenn aus
+  const int32_t ownColor = settings::valueColor(i, currentMode);
   lv_color_t valueColor = COLOR_TEXT;
-  if (editing) {
+  if (ownColor >= 0) {
+    valueColor = lv_color_hex(ownColor);
+  } else if (editing) {
     valueColor = COLOR_ON;
   } else if (!settings::isOn(i)) {
     valueColor = COLOR_HINT;
@@ -327,7 +330,8 @@ void refreshSettings() {
   setHidden(setGauge, percent < 0);
   if (percent >= 0) {
     lv_arc_set_angles(setGauge, 0, percent * GAUGE_SWEEP / 100);
-    lv_obj_set_style_arc_color(setGauge, editing ? COLOR_ON : COLOR_HINT, LV_PART_INDICATOR);
+    const lv_color_t gaugeColor = ownColor >= 0 ? lv_color_hex(ownColor) : (editing ? COLOR_ON : COLOR_HINT);
+    lv_obj_set_style_arc_color(setGauge, gaugeColor, LV_PART_INDICATOR);
   }
 
   for (int d = 0; d < min(settings::count(), MAX_SETTING_DOTS); ++d) {
@@ -376,7 +380,6 @@ void populateMacros() {
     lv_obj_set_size(btn, MACRO_BUTTON_SIZE, MACRO_BUTTON_SIZE);
     lv_obj_set_style_radius(btn, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(btn, lv_color_hex(config::MACRO_COLOR), 0);
     lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     macroPos[i].x = lroundf(MACRO_RING_RADIUS * cosf(angle));
     macroPos[i].y = lroundf(MACRO_RING_RADIUS * sinf(angle));
@@ -406,12 +409,13 @@ void buildMacros(lv_obj_t *screen) {
 }
 
 void refreshMacros() {
-  const lv_color_t accent = lv_color_hex(config::MACRO_COLOR);
+  const lv_color_t accent = lv_color_hex(settings::get().macroColor);
   const bool feedback = macroFeedbackAt != 0;
   for (int i = 0; i < macroCount; ++i) {
     const bool sel = i == macroSelected;
     lv_obj_set_style_bg_color(macroButtons[i], sel && feedback ? accent : COLOR_BUTTON, 0);
     lv_obj_set_style_border_width(macroButtons[i], sel ? 3 : 0, 0);
+    lv_obj_set_style_border_color(macroButtons[i], accent, 0);
   }
   lv_label_set_text(macroName, macros::get(macroSelected).name.c_str());
   lv_label_set_text(macroHint, feedback ? LV_SYMBOL_OK " Ausgeführt" : "Klick: Ausführen");
@@ -634,7 +638,7 @@ void onAction(const char *symbol, const char *text) {
 }
 
 void onMute() {
-  show(LV_SYMBOL_MUTE, "Stumm", COLOR_MUTE);
+  show(LV_SYMBOL_MUTE, "Stumm", lv_color_hex(settings::get().muteColor));
 }
 
 void onTransfer(int percent) {
