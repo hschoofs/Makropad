@@ -1,6 +1,8 @@
 /* Automatisch erzeugt von tools/make_umlaut_fonts.py - nicht von Hand bearbeiten.
  * Umlaute (ÄÖÜßäöü) aus Montserrat-Medium, 4 bpp; alle anderen Zeichen
- * kommen ueber den Fallback aus lv_font_montserrat_N. */
+ * kommen ueber den Fallback aus lv_font_montserrat_N.
+ * Montserrat: Copyright The Montserrat Project Authors, SIL Open Font License 1.1
+ * (siehe app/src/lib/fonts/OFL.txt). */
 #include "lvgl.h"
 
 /* ---------- 14 px ---------- */
