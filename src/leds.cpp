@@ -92,8 +92,11 @@ uint32_t baseColor(int index, uint32_t now) {
   switch (settings::get().ledIdle) {
     case settings::LedIdle::Off:
       return 0;
-    case settings::LedIdle::Dim:
-      return scale(accent(), config::LED_BRIGHTNESS_IDLE);
+    case settings::LedIdle::Dim: {
+      // gedimmt heisst: nie heller als das Grundlicht beim Bedienen
+      const uint8_t ambient = settings::ledAmbientShare();
+      return scale(accent(), ambient ? min(ambient, config::LED_BRIGHTNESS_IDLE) : config::LED_BRIGHTNESS_IDLE);
+    }
     case settings::LedIdle::Breathe: {
       const float phase = (now % BREATHE_MS) / (float)BREATHE_MS;
       const float level = (1.0f - cosf(2.0f * PI * phase)) / 2.0f;

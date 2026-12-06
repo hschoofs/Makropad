@@ -187,13 +187,27 @@ Voraussetzung für die App: Rust + Node.js auf dem Entwicklungs-PC (Installation
   Auswahl der wichtigsten Aktionen auch im Gerätemenü. Mikrofon-Stumm vorher prüfen: Windows 11 kennt
   Win+Alt+K (Anrufe/Teams); alternativ die HID-Taste „Mikrofon stumm“ (Generic Desktop 0xA9), falls Windows sie
   unterstützt. Das Display bzw. die Katze zeigt die gewählte Aktion an (eigenes Symbol, eigene Farbe).
-- Grafiken für die Makros (und ggf. das Menü) mit PixelLab erstellen lassen: eigene Pixel-Art-Symbole statt der
-  einfachen LVGL-Symbole, im Stil von Finn (Stilvorlage), einheitliche Größe und Palette, gut lesbar auf dem runden
-  Display. In der App aus einer Symbol-Bibliothek wählbar; ggf. eigene Symbole erzeugen/hochladen.
-- Gerätemenü überarbeiten: zur Zeit viel zu unübersichtlich (12+ Einträge in einer langen Liste). Ideen: in
-  Gruppen gliedern (Display, Finn & Hintergrund, LEDs, Bedienung, System) mit Unterseiten, Selteneres nur in der
-  App, klarere Anzeige (Symbol, Wert, Position in der Liste), einheitliche Bedienung (Drehen wählt, Klick
-  ändert/öffnet, Zurück-Eintrag oder Wischen). Passt zu den neuen Grafiken oben.
+- Pixel-Art-Symbole: ✅ 64 Symbole (20×20) in einem PixelLab-Aufruf, einheitlicher Stil (`assets/icons/`,
+  `tools/make_icons.py` → `icons::find(name)`); im Menü eingesetzt. Offen: Makros auf die Pixel-Symbole umstellen
+  (Symbol-Namen in `makropad.json`, Auswahl in der App aus der Bibliothek), ggf. eigene Symbole hochladen.
+- ✅ Gerätemenü überarbeitet (`src/menu.cpp`): drei Ebenen statt einer langen Liste.
+  Ring mit Gruppen (Symbol + Name, keine Inhaltsangabe) → Liste der Einstellungen der Gruppe (gewählte groß mit
+  Wert, Nachbarn klein, Positionsbogen rechts, „Zurück“ am Ende; Schalter wechseln direkt) → Wert-Seite mit Ring.
+  Drehen wählt, Klick öffnet/ändert/bestätigt, nach rechts wischen = zurück, nach oben wischen = schließen,
+  Tippen im Ring wählt die Gruppe. Einträge, die gerade nichts bewirken, sind ausgeblendet.
+  - Display: Helligkeit, Standby nach, Im Standby (Display Gedimmt/Aus)
+  - Modus: Modus (Katze/GIFs, Katze ist Standard), Hintergrund (nur Katze), „Schoner nach“ (nur GIFs)
+  - LEDs: Helligkeit, Farbe, Aufleuchten, Grundlicht, Im Standby (Effekt, unabhängig vom Display)
+  - Bedienung: Scrollrichtung (später Encoder-Knopf); System: USB-Laufwerk, Geräteinfo
+  - Zeitlogik: **Finn schläft = Standby.** Im Katzenmodus gibt es nur eine Zeit („Standby nach“): Finn schläft ein,
+    das Display wird gedimmt/aus, die LEDs zeigen ihren Standby-Effekt. Nur im GIF-Modus gibt es zusätzlich
+    „Schoner nach“ (GIF-Schoner vor dem Standby; LEDs dann schon im Standby-Effekt). LED-„Gedimmt“ ist nie heller
+    als das Grundlicht.
+  - App verwendet dieselben Begriffe (Karten Display, Modus, LED-Ring).
+  Schriften an einer Stelle (`FONT_SMALL/MEDIUM/LARGE` in `menu.cpp`), damit eine Pixel-Schrift später passt.
+- Pixel-Schrift (später entscheiden): PixelLab `create_font` (15 Generierungen, Glyphen 8–64 px) liefert A–Z, a–z,
+  0–9 und Satzzeichen, aber keine Umlaute/ß/Leerzeichen → selbst ergänzen, in eine LVGL-Schrift umwandeln; für
+  Titel/Namen/Werte, kleine Hinweise bleiben Montserrat.
 
 ## Haustier
 

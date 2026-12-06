@@ -8,6 +8,7 @@
 #include "finn_sprites.h"
 #include "font_de.h"
 #include "mode.h"
+#include "settings.h"
 
 namespace {
 
@@ -25,7 +26,6 @@ constexpr int SHADOW_RX = 24;
 constexpr int SHADOW_RY = 4;
 
 constexpr uint32_t TICK_MS = 30;             // so oft wird geprueft, ob sich das Bild aendert
-constexpr uint32_t SLEEP_AFTER_MS = 60000;   // ohne Beachtung schlaeft Finn ein
 constexpr uint32_t INFO_VISIBLE_MS = 1500;
 constexpr uint32_t INFO_FADE_MS = 300;
 constexpr uint32_t BLINK_MS = 150;
@@ -188,7 +188,9 @@ void build(uint32_t now) {
 
   // Von selbst: einschlafen, ab und zu gaehnen oder umschauen
   if (act == Act::None && !asleep) {
-    if (now - lastInteraction >= SLEEP_AFTER_MS) {
+    // Finn schlaeft, wenn der Standby beginnt (Einstellung "Standby nach"; 0 = bleibt wach)
+    const uint32_t sleepAfter = settings::sleepDelayMs();
+    if (sleepAfter != 0 && now - lastInteraction >= sleepAfter) {
       start(Act::FallAsleep, now);
     } else if ((int32_t)(now - nextIdleAction) >= 0) {
       start(random(2) ? Act::Yawn : Act::LookAround, now);

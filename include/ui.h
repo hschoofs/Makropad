@@ -8,8 +8,7 @@ namespace ui {
 void begin();
 // Regelmaessig in loop() aufrufen (LVGL + Inaktivitaets-Timer)
 void update();
-// true im Bildschirmschoner und im Ruhezustand (Beruehrung weckt dann nur auf);
-// mit der Katze nach der Schoner-Zeit ohne Bedienung (nur fuer den LED-Effekt)
+// true im GIF-Schoner und im Standby (Beruehrung weckt dann nur auf; LEDs zeigen den Standby-Effekt)
 bool screensaverActive();
 bool isSleeping();
 // Katze ist der Startbildschirm und zu sehen: Bedienung laesst sie sichtbar, Tippen streichelt sie
@@ -26,14 +25,15 @@ void onAction(const char *symbol, const char *text);             // in Modusfarb
 void onMute();                                                    // in Rot
 void onTransfer(int percent);  // Datei-Uebertragung der App: Fortschritt, haelt den Bildschirmschoner fern
 
-// Einstellungsseite (USB-Laufwerk); schliesst nach config::SETTINGS_TIMEOUT_MS ohne Bedienung
+// Geraetemenue (siehe menu.h); schliesst nach config::SETTINGS_TIMEOUT_MS ohne Bedienung
 bool settingsOpen();
 void openSettings();
 void closeSettings();
 void keepAlive();  // Bedienung auf Einstellungs-/Makro-Seite: Timeout neu starten
-void settingsRotate(int delta, int accel);  // Drehen: Einstellung wechseln bzw. Wert aendern (accel: Beschleunigung)
-void settingsClick();               // Klick/Tippen: umschalten bzw. Bearbeiten starten/beenden
-void settingsSwipe(int direction);  // Wischen: vorige/naechste Einstellung
+void settingsRotate(int delta, int accel);  // Drehen: Auswahl wechseln bzw. Wert aendern (accel: Beschleunigung)
+void settingsClick();                       // Klick: oeffnen, umschalten, bearbeiten, bestaetigen
+void settingsBack();                        // eine Ebene zurueck (im Ring: schliessen)
+void settingsTap(int x, int y);             // Tippen an dieser Stelle
 
 
 // Makro-Seite; schliesst nach config::MACRO_TIMEOUT_MS ohne Bedienung

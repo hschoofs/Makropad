@@ -22,10 +22,10 @@ constexpr int LED_AMBIENT_COUNT = 4;  // Aus, Schwach, Mittel, Hell
 struct Values {
   uint8_t brightness;   // Display-Helligkeit in Prozent (10..100)
   uint8_t ledLevel;     // LED-Helligkeit in Prozent (0 = aus .. 100)
-  uint8_t saverIndex;   // Index in die Liste der Bildschirmschoner-Zeiten
+  uint8_t saverIndex;   // Index in die Liste der Schoner-Zeiten (nur GIF-Modus)
   SaverMotif saverMotif;  // GIFs (ohne GIFs: Ringe) oder Katze
-  uint8_t sleepIndex;   // Index in die Liste der Ruhezustand-Zeiten
-  bool sleepDim;        // im Ruhezustand Display nur dimmen statt ausschalten
+  uint8_t sleepIndex;   // Index in die Liste der Standby-Zeiten (Finn schlaeft ein)
+  bool sleepDim;        // im Standby Display nur dimmen statt ausschalten (LEDs: ledIdle)
   bool scrollReverse;   // Scrollrichtung umkehren
   // --- Farben (0xRRGGBB) ---
   uint32_t modeColors[MODE_COUNT];  // Akzentfarbe je Modus (Display und LEDs)
@@ -36,7 +36,7 @@ struct Values {
   // --- LED-Verhalten ---
   uint8_t flashIndex;               // Dauer des Aufleuchtens (Index in die Liste)
   uint8_t ambientIndex;             // Grundlicht 0 = aus .. 3 = hell
-  LedIdle ledIdle;
+  LedIdle ledIdle;      // LEDs im Standby (und im GIF-Schoner)
   // --- Finn ---
   char background[65];              // Datei im Ordner backgrounds/, leer = kein Hintergrund
 };
@@ -46,11 +46,11 @@ void begin();
 // Alle Werte anwenden; nach display::begin() und leds::begin() aufrufen
 void applyAll();
 const Values &get();
-// Bildschirmschoner-Verzoegerung in ms; 0 = nie
+// GIF-Modus: Schoner startet nach so vielen ms ohne Bedienung; 0 = nie
 uint32_t screensaverDelayMs();
-// Ruhezustand (Display aus bzw. gedimmt) nach so vielen ms ohne Bedienung; 0 = nie
+// Standby nach so vielen ms ohne Bedienung: Finn schlaeft ein, Display gedimmt/aus, LEDs Standby-Effekt; 0 = nie
 uint32_t sleepDelayMs();
-// Display-Helligkeit im gedimmten Ruhezustand (Prozent)
+// Display-Helligkeit im gedimmten Standby (Prozent)
 uint8_t dimBrightness();
 // Akzentfarbe eines Modus (Display)
 uint32_t modeColor(Mode m);
@@ -61,12 +61,24 @@ uint16_t ledFlashMs();
 // Grundlicht als Anteil 0..255 der LED-Helligkeit; 0 = aus
 uint8_t ledAmbientShare();
 
-// ---------- Einstellungsseite ----------
+// ---------- Geraetemenue ----------
+// Die Einstellungen sind in Gruppen geordnet (Ring der Gruppen -> Liste der Eintraege -> Wert aendern).
+int groupCount();
+const char *groupName(int group);
+const char *groupSymbol(int group);   // LVGL-Symbol (Ersatz, falls das Bild fehlt)
+const char *groupIcon(int group);     // Pixel-Art-Symbol (Name in icons.h)
+// Eintraege einer Gruppe; ausgeblendet sind die, die gerade nichts bewirken (z. B. Hintergrund bei GIFs)
+int groupSize(int group);
+int groupItem(int group, int index);  // Eintrag (fuer name(), valueText() ...), -1 wenn ungueltig
+
 int count();
 const char *name(int item);
 const char *symbol(int item);
+const char *icon(int item);  // Pixel-Art-Symbol (Name in icons.h)
 // Schalter (Klick schaltet direkt um) oder Wert (Klick -> bearbeiten, drehen -> aendern)
 bool isToggle(int item);
+// Nur Anzeige (z. B. Geraeteinfo): Klick tut nichts
+bool isReadOnly(int item);
 // Stufenloser Wert in 1-%-Schritten (Drehen wird beim schnellen Drehen beschleunigt)
 bool isContinuous(int item);
 String valueText(int item);

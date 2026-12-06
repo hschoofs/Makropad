@@ -198,16 +198,16 @@ static void handleEvent(const InputEvent &ev) {
 static void handleGesture(touch::Gesture g) {
   if (g == touch::Gesture::None) return;
 
-  // Einstellungsseite: nach oben wischen schliesst, links/rechts wechselt, Tippen = Klick
+  // Geraetemenue: nach oben wischen schliesst, nach rechts wischen geht eine Ebene zurueck, Tippen waehlt/klickt
   if (ui::settingsOpen()) {
     if (g == touch::Gesture::SwipeUp) {
       ui::closeSettings();
     } else if (g == touch::Gesture::Tap) {
-      ui::settingsClick();
-    } else if (g == touch::Gesture::SwipeLeft) {
-      ui::settingsSwipe(+1);
+      int16_t x, y;
+      touch::point(x, y);
+      ui::settingsTap(x, y);
     } else if (g == touch::Gesture::SwipeRight) {
-      ui::settingsSwipe(-1);
+      ui::settingsBack();
     } else {
       ui::keepAlive();
     }
@@ -314,9 +314,7 @@ void loop() {
   }
 
   ui::update();
-  // LEDs: im Bildschirmschoner Effekt laut Einstellung, im Ruhezustand aus
-  leds::setState(ui::isSleeping() ? leds::State::Off
-                 : ui::screensaverActive() ? leds::State::Idle
-                                           : leds::State::Active);
+  // LEDs: im Standby und im GIF-Schoner Effekt laut Einstellung "Im Standby", sonst Grundlicht + Aufleuchten
+  leds::setState(ui::screensaverActive() ? leds::State::Idle : leds::State::Active);
   leds::update();
 }

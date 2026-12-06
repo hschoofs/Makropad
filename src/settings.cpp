@@ -13,7 +13,6 @@
 
 namespace {
 
-// Reihenfolge auf der Einstellungsseite: Display, LEDs, Bedienung, USB-Laufwerk zuletzt
 enum Item {
   BRIGHTNESS,
   SCREENSAVER,
@@ -28,14 +27,40 @@ enum Item {
   LED_IDLE,
   SCROLL_DIRECTION,
   USB_DRIVE,
+  DEVICE_INFO,
   ITEM_COUNT
 };
 
+// Gruppen im Geraetemenue (Reihenfolge im Ring) und ihre Eintraege
+struct Group {
+  const char *name;
+  const char *symbol;
+  const char *icon;
+  const Item *items;
+  int count;
+};
+const Item DISPLAY_ITEMS[] = {BRIGHTNESS, SLEEP, SLEEP_DIM};
+const Item MODE_ITEMS[] = {SAVER_MOTIF, BACKGROUND, SCREENSAVER};
+const Item LED_ITEMS[] = {LEDS, LED_COLOR, LED_DURATION, LED_AMBIENT, LED_IDLE};
+const Item INPUT_ITEMS[] = {SCROLL_DIRECTION};
+const Item SYSTEM_ITEMS[] = {USB_DRIVE, DEVICE_INFO};
+#define GROUP(name, symbol, icon, items) {name, symbol, icon, items, sizeof(items) / sizeof(items[0])}
+const Group GROUPS[] = {
+    GROUP("Display", LV_SYMBOL_IMAGE, "monitor", DISPLAY_ITEMS),
+    GROUP("Modus", LV_SYMBOL_HOME, "home_cat", MODE_ITEMS),
+    GROUP("LEDs", LV_SYMBOL_CHARGE, "bulb", LED_ITEMS),
+    GROUP("Bedienung", LV_SYMBOL_LOOP, "knob", INPUT_ITEMS),
+    GROUP("System", LV_SYMBOL_SETTINGS, "gear", SYSTEM_ITEMS),
+};
+#undef GROUP
+constexpr int GROUP_COUNT = sizeof(GROUPS) / sizeof(GROUPS[0]);
+
+// "Schoner nach" (nur im GIF-Modus): GIF-Schoner startet, LEDs zeigen den Standby-Effekt
 const uint32_t SAVER_DELAYS_MS[] = {5000, 10000, 30000, 60000, 300000, 0};
 const char *const SAVER_TEXTS[] = {"5 s", "10 s", "30 s", "1 min", "5 min", "Aus"};
 constexpr int SAVER_COUNT = sizeof(SAVER_DELAYS_MS) / sizeof(SAVER_DELAYS_MS[0]);
 
-// Ruhezustand (Display aus), gezaehlt ab der letzten Bedienung
+// Standby: Finn schlaeft ein, Display gedimmt oder aus, LEDs mit Standby-Effekt; ab der letzten Bedienung
 const uint32_t SLEEP_DELAYS_MS[] = {60000, 300000, 900000, 1800000, 3600000, 0};
 const char *const SLEEP_TEXTS[] = {"1 min", "5 min", "15 min", "30 min", "60 min", "Aus"};
 constexpr int SLEEP_COUNT = sizeof(SLEEP_DELAYS_MS) / sizeof(SLEEP_DELAYS_MS[0]);
@@ -70,8 +95,8 @@ constexpr int PALETTE_COUNT = sizeof(PALETTE) / sizeof(PALETTE[0]);
 settings::Values values = {
     config::DISPLAY_BRIGHTNESS,
     config::LED_DEFAULT_LEVEL,
-    0,
-    settings::SaverMotif::Gifs,
+    2,  // 30 s
+    settings::SaverMotif::Cat,  // Standard: Finn
     SLEEP_DEFAULT_INDEX,
     false,
     config::SCROLL_REVERSE,
@@ -135,6 +160,20 @@ int colorChoice() {
   return -1;
 }
 
+bool cat() {
+  return values.saverMotif == settings::SaverMotif::Cat;
+}
+
+// Eintraege, die mit den anderen Einstellungen nichts bewirken, werden im Menue ausgeblendet
+bool visible(Item item) {
+  switch (item) {
+    case BACKGROUND: return cat();
+    case SCREENSAVER: return !cat();  // mit Finn gibt es keinen Schoner, nur den Standby
+    case SLEEP_DIM: return SLEEP_DELAYS_MS[values.sleepIndex] != 0;
+    default: return true;
+  }
+}
+
 // Auswahl des Hintergrunds: 0 = keiner, 1.. = Datei; -1 = gespeicherte Datei fehlt gerade
 int backgroundChoice() {
   if (!values.background[0]) return 0;
@@ -152,6 +191,40 @@ void setBackground(const char *name) {
 }  // namespace
 
 namespace settings {
+
+int groupCount() {
+  return GROUP_COUNT;
+}
+
+const char *groupName(int group) {
+  return group >= 0 && group < GROUP_COUNT ? GROUPS[group].name : "";
+}
+
+const char *groupSymbol(int group) {
+  return group >= 0 && group < GROUP_COUNT ? GROUPS[group].symbol : "";
+}
+
+const char *groupIcon(int group) {
+  return group >= 0 && group < GROUP_COUNT ? GROUPS[group].icon : "";
+}
+
+int groupSize(int group) {
+  if (group < 0 || group >= GROUP_COUNT) return 0;
+  int n = 0;
+  for (int i = 0; i < GROUPS[group].count; ++i) {
+    if (visible(GROUPS[group].items[i])) ++n;
+  }
+  return n;
+}
+
+int groupItem(int group, int index) {
+  if (group < 0 || group >= GROUP_COUNT || index < 0) return -1;
+  for (int i = 0; i < GROUPS[group].count; ++i) {
+    if (!visible(GROUPS[group].items[i])) continue;
+    if (index-- == 0) return GROUPS[group].items[i];
+  }
+  return -1;
+}
 
 void begin() {
   prefs.begin("makropad", true);
@@ -225,18 +298,19 @@ int count() {
 const char *name(int item) {
   switch (item) {
     case BRIGHTNESS: return "Helligkeit";
-    case SCREENSAVER: return "Bildschirmschoner";
-    case SAVER_MOTIF: return "Schoner-Motiv";
+    case SCREENSAVER: return "Schoner nach";
+    case SAVER_MOTIF: return "Modus";
     case BACKGROUND: return "Hintergrund";
-    case SLEEP: return "Ruhezustand";
-    case SLEEP_DIM: return "Im Ruhezustand";
-    case LEDS: return "LED-Helligkeit";
-    case LED_COLOR: return "LED-Farbe";
-    case LED_DURATION: return "LED-Dauer";
-    case LED_AMBIENT: return "LED-Grundlicht";
-    case LED_IDLE: return "LEDs im Schoner";
+    case SLEEP: return "Standby nach";
+    case SLEEP_DIM: return "Im Standby";
+    case LEDS: return "Helligkeit";
+    case LED_COLOR: return "Farbe";
+    case LED_DURATION: return "Aufleuchten";
+    case LED_AMBIENT: return "Grundlicht";
+    case LED_IDLE: return "Im Standby";
     case SCROLL_DIRECTION: return "Scrollrichtung";
     case USB_DRIVE: return "USB-Laufwerk";
+    case DEVICE_INFO: return "Geräteinfo";
   }
   return "";
 }
@@ -256,12 +330,37 @@ const char *symbol(int item) {
     case LED_IDLE: return LV_SYMBOL_SHUFFLE;
     case SCROLL_DIRECTION: return LV_SYMBOL_UP LV_SYMBOL_DOWN;
     case USB_DRIVE: return LV_SYMBOL_USB;
+    case DEVICE_INFO: return LV_SYMBOL_LIST;
   }
   return "";
 }
 
 bool isContinuous(int item) {
   return item == BRIGHTNESS || item == LEDS;
+}
+
+const char *icon(int item) {
+  switch (item) {
+    case BRIGHTNESS: return "sun";
+    case SCREENSAVER: return "hourglass";
+    case SAVER_MOTIF: return "cat";
+    case BACKGROUND: return "picture";
+    case SLEEP: return "moon";
+    case SLEEP_DIM: return "lamp";
+    case LEDS: return "bulb_rays";
+    case LED_COLOR: return "palette";
+    case LED_DURATION: return "stopwatch";
+    case LED_AMBIENT: return "orb";
+    case LED_IDLE: return "sparkles";
+    case SCROLL_DIRECTION: return "updown";
+    case USB_DRIVE: return "usb";
+    case DEVICE_INFO: return "info";
+  }
+  return "";
+}
+
+bool isReadOnly(int item) {
+  return item == DEVICE_INFO;
 }
 
 bool isToggle(int item) {
@@ -281,7 +380,7 @@ String valueText(int item) {
       return name;
     }
     case SLEEP: return SLEEP_TEXTS[values.sleepIndex];
-    case SLEEP_DIM: return values.sleepDim ? "Gedimmt" : "Display aus";
+    case SLEEP_DIM: return values.sleepDim ? "Gedimmt" : "Aus";
     case LEDS: return values.ledLevel == 0 ? String("Aus") : String(values.ledLevel) + " %";
     case LED_COLOR: {
       const int choice = colorChoice();
@@ -295,6 +394,7 @@ String valueText(int item) {
     case USB_DRIVE:
       if (applink::appConnected()) return "Gesperrt";
       return storage::driveEnabled() ? "An" : "Aus";
+    case DEVICE_INFO: return String("v") + config::FIRMWARE_VERSION;
   }
   return "";
 }
@@ -328,39 +428,47 @@ int valuePercent(int item) {
 String detailText(int item) {
   switch (item) {
     case SAVER_MOTIF: {
-      if (values.saverMotif == SaverMotif::Cat) return "Tippen = Streicheln";
-      if (gifs::count() == 0) return "keine GIFs: Ringe";
-      char text[24];
-      snprintf(text, sizeof(text), "%d GIFs", gifs::count());
+      if (cat()) return "Tippen = Streicheln";
+      if (gifs::count() == 0) return "Schoner ohne GIFs: Ringe";
+      char text[40];
+      snprintf(text, sizeof(text), "Schoner mit %d GIFs", gifs::count());
       return text;
     }
     case SCREENSAVER:
-      return values.saverMotif == SaverMotif::Cat ? "Katze: nur LED-Effekt" : "";
+      if (!screensaverDelayMs()) return "kein Schoner";
+      return "ohne Bedienung startet der GIF-Schoner";
     case BACKGROUND: {
       if (backgroundChoice() < 0) return "Datei fehlt";
-      if (values.saverMotif != SaverMotif::Cat) return "nur mit Motiv Katze";
       if (background::count() == 0) return "Ordner backgrounds leer";
       char text[32];
       snprintf(text, sizeof(text), "%d verfügbar", background::count());
       return text;
     }
     case SLEEP:
-      if (!sleepDelayMs()) return "";
-      return values.sleepDim ? "Display gedimmt ohne Bedienung" : "Display aus ohne Bedienung";
+      if (!sleepDelayMs()) return cat() ? "Finn bleibt wach, Display bleibt an" : "Display bleibt an";
+      return cat() ? "ohne Bedienung: Finn schläft ein" : "ohne Bedienung";
     case SLEEP_DIM:
-      return "LEDs sind dann aus";
+      return values.sleepDim ? "Display dunkler" : "Display aus";
     case LED_COLOR:
       return values.ledFixed ? "für alle Modi" : "je nach Modus";
     case LED_DURATION:
-      return "Aufleuchten beim Bedienen";
+      return "beim Drehen und Klicken";
     case LED_AMBIENT:
-      return values.ambientIndex ? "LEDs leuchten dauerhaft" : "nur beim Bedienen";
+      if (!values.ambientIndex) return "nur Aufleuchten beim Bedienen";
+      return cat() ? "leuchtet, solange Finn wach ist" : "leuchtet bis Schoner oder Standby";
+    case LED_IDLE:
+      return cat() ? "während Finn schläft" : "im Schoner und im Standby";
     case SCROLL_DIRECTION:
       return values.scrollReverse ? "Rechts drehen = hoch" : "Rechts drehen = runter";
     case USB_DRIVE: {
       if (applink::appConnected()) return "App verbunden";
       char text[48];
       snprintf(text, sizeof(text), "%d GIFs, %.1f MB frei", gifs::count(), storage::freeKB() / 1024.0f);
+      return text;
+    }
+    case DEVICE_INFO: {
+      char text[48];
+      snprintf(text, sizeof(text), "%.1f von %.1f MB frei", storage::freeKB() / 1024.0f, storage::totalKB() / 1024.0f);
       return text;
     }
   }

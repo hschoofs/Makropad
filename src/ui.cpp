@@ -9,6 +9,7 @@
 #include "font_de.h"
 #include "gifs.h"
 #include "macros.h"
+#include "menu.h"
 #include "pet.h"
 #include "settings.h"
 #include "storage.h"
@@ -281,27 +282,9 @@ void show(const char *symbol, const char *text, lv_color_t markColor) {
   }
 }
 
-// ---------- Einstellungsseite ----------
-// Eine Einstellung pro Seite. Drehen/Wischen wechselt die Einstellung,
-// Klick/Tippen schaltet um bzw. startet und beendet das Bearbeiten (dann aendert Drehen den Wert).
-const lv_color_t COLOR_ON = lv_color_hex(0x2EBD59);
+// ---------- Einstellungen (Geraetemenue, siehe menu.cpp) ----------
 const lv_color_t COLOR_HINT = lv_color_hex(0x8A8A8A);
 constexpr uint32_t SETTINGS_REFRESH_MS = 500;
-constexpr int GAUGE_ROTATION = 135;  // Ring fuer Zahlenwerte: 270 Grad, unten offen
-constexpr int GAUGE_SWEEP = 270;
-constexpr int MAX_SETTING_DOTS = 12;
-
-lv_obj_t *settingsPage;
-lv_obj_t *setSymbol;
-lv_obj_t *setName;
-lv_obj_t *setValue;
-lv_obj_t *setDetail;
-lv_obj_t *setHint;
-lv_obj_t *setTrack;
-lv_obj_t *setGauge;
-lv_obj_t *setDots[MAX_SETTING_DOTS];
-int selected = 0;
-bool editing = false;
 uint32_t lastSettingsRefresh = 0;
 
 lv_obj_t *createText(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, int y) {
@@ -313,95 +296,9 @@ lv_obj_t *createText(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, 
   return label;
 }
 
-void buildSettings(lv_obj_t *screen) {
-  settingsPage = createLayer(screen);
-  lv_obj_set_style_bg_color(settingsPage, COLOR_BG, 0);
-  lv_obj_set_style_bg_opa(settingsPage, LV_OPA_COVER, 0);
-
-  setTrack = createArc(settingsPage, RING_SIZE, 6, COLOR_TRACK, GAUGE_SWEEP);
-  lv_arc_set_rotation(setTrack, GAUGE_ROTATION);
-  setGauge = createArc(settingsPage, RING_SIZE, 10, COLOR_HINT, 0);
-  lv_arc_set_rotation(setGauge, GAUGE_ROTATION);
-
-  lv_label_set_text(createText(settingsPage, &font_de_14, COLOR_HINT, -84), "Einstellungen");
-  setSymbol = createText(settingsPage, &font_de_20, COLOR_TEXT, -56);
-  setName = createText(settingsPage, &font_de_20, COLOR_TEXT, -30);
-  setValue = createText(settingsPage, &font_de_28, COLOR_TEXT, 6);
-  setDetail = createText(settingsPage, &font_de_14, COLOR_TEXT, 38);
-  setHint = createText(settingsPage, &font_de_14, COLOR_HINT, 88);
-
-  constexpr int DOT_SIZE = 6;
-  constexpr int DOT_GAP = 12;
-  const int n = min(settings::count(), MAX_SETTING_DOTS);
-  for (int i = 0; i < n; ++i) {
-    lv_obj_t *dot = lv_obj_create(settingsPage);
-    lv_obj_remove_style_all(dot);
-    lv_obj_set_size(dot, DOT_SIZE, DOT_SIZE);
-    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-    lv_obj_align(dot, LV_ALIGN_CENTER, i * DOT_GAP - (n - 1) * DOT_GAP / 2, 64);
-    setDots[i] = dot;
-  }
-
-  lv_obj_add_flag(settingsPage, LV_OBJ_FLAG_HIDDEN);
-}
-
-void setHidden(lv_obj_t *obj, bool hidden) {
-  if (hidden) {
-    lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
-  } else {
-    lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
-  }
-}
-
 void refreshSettings() {
   lastSettingsRefresh = millis();
-  const int i = selected;
-  const bool toggle = settings::isToggle(i);
-
-  lv_label_set_text(setSymbol, settings::symbol(i));
-  lv_label_set_text(setName, settings::name(i));
-  lv_label_set_text(setValue, settings::valueText(i).c_str());
-
-  // Eigene Farbe (z. B. LED-Farbe) fuer Wert und Ring, sonst gruen beim Bearbeiten bzw. grau wenn aus
-  const int32_t ownColor = settings::valueColor(i, currentMode);
-  lv_color_t valueColor = COLOR_TEXT;
-  if (ownColor >= 0) {
-    valueColor = lv_color_hex(ownColor);
-  } else if (editing) {
-    valueColor = COLOR_ON;
-  } else if (!settings::isOn(i)) {
-    valueColor = COLOR_HINT;
-  } else if (toggle) {
-    valueColor = COLOR_ON;
-  }
-  lv_obj_set_style_text_color(setValue, valueColor, 0);
-
-  const String detail = settings::detailText(i);
-  lv_label_set_text(setDetail, detail.c_str());
-  setHidden(setDetail, detail.length() == 0);
-
-  const int percent = settings::valuePercent(i);
-  setHidden(setTrack, percent < 0);
-  setHidden(setGauge, percent < 0);
-  if (percent >= 0) {
-    lv_arc_set_angles(setGauge, 0, percent * GAUGE_SWEEP / 100);
-    const lv_color_t gaugeColor = ownColor >= 0 ? lv_color_hex(ownColor) : (editing ? COLOR_ON : COLOR_HINT);
-    lv_obj_set_style_arc_color(setGauge, gaugeColor, LV_PART_INDICATOR);
-  }
-
-  for (int d = 0; d < min(settings::count(), MAX_SETTING_DOTS); ++d) {
-    lv_obj_set_style_bg_color(setDots[d], d == i ? COLOR_TEXT : COLOR_DOT_OFF, 0);
-  }
-
-  lv_label_set_text(setHint, editing ? "Drehen, Klick: OK" : (toggle ? "Klick: Umschalten" : "Klick: Ändern"));
-}
-
-void endEditing() {
-  if (editing) {
-    editing = false;
-    settings::save();
-  }
+  menu::refresh();
 }
 
 // ---------- Makro-Seite ----------
@@ -490,7 +387,7 @@ void begin() {
   buildOverlay(screen);
   buildSaver(screen);
   if (!pet::begin(screen)) out::printf("Haustier: kein Speicher fuer das Bild\n");
-  buildSettings(screen);
+  menu::build(screen);
   buildMacros(screen);
   setMode(Mode::Volume);
 }
@@ -554,17 +451,15 @@ void openSettings() {
     stopSaver();
   }
   settingsVisible = true;
-  editing = false;
   lastActivity = millis();
-  refreshSettings();
   hideHome();
-  lv_obj_clear_flag(settingsPage, LV_OBJ_FLAG_HIDDEN);
+  menu::show(currentMode);
+  lastSettingsRefresh = millis();
 }
 
 void closeSettings() {
-  endEditing();
+  menu::hide();
   settingsVisible = false;
-  lv_obj_add_flag(settingsPage, LV_OBJ_FLAG_HIDDEN);
   wake();  // zeigt den Startbildschirm
 }
 
@@ -574,30 +469,23 @@ void keepAlive() {
 
 void settingsRotate(int delta, int accel) {
   lastActivity = millis();
-  if (editing) {
-    settings::adjust(selected, settings::isContinuous(selected) ? delta * accel : delta);
-  } else {
-    const int n = settings::count();
-    selected = ((selected + delta) % n + n) % n;
-  }
-  refreshSettings();
+  menu::rotate(delta, accel);
+  lastSettingsRefresh = millis();
 }
 
 void settingsClick() {
   lastActivity = millis();
-  if (settings::isToggle(selected)) {
-    settings::toggle(selected);
-  } else if (editing) {
-    endEditing();
-  } else {
-    editing = true;
-  }
-  refreshSettings();
+  if (menu::click() == menu::Result::Close) closeSettings();
 }
 
-void settingsSwipe(int direction) {
-  endEditing();
-  settingsRotate(direction, 1);
+void settingsBack() {
+  lastActivity = millis();
+  if (menu::back() == menu::Result::Close) closeSettings();
+}
+
+void settingsTap(int x, int y) {
+  lastActivity = millis();
+  if (menu::tap(x, y) == menu::Result::Close) closeSettings();
 }
 
 bool macrosOpen() {
@@ -663,10 +551,7 @@ void macroExecuted(int index) {
 }
 
 bool screensaverActive() {
-  if (saverActive || sleeping) return true;
-  // Mit der Katze gibt es keinen Schoner; nach der Schoner-Zeit gilt sie als "ruhend" (LED-Effekt)
-  const uint32_t saverDelay = settings::screensaverDelayMs();
-  return catShown && saverDelay != 0 && millis() - lastActivity >= saverDelay;
+  return saverActive || sleeping;  // mit Finn gibt es keinen Schoner, nur den Standby
 }
 
 bool catVisible() {

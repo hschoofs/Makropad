@@ -121,7 +121,7 @@
   {:else}
     <div class="grid">
       <section class="card">
-        <div class="card-title">Anzeige</div>
+        <div class="card-title">Display</div>
         <div class="row">
           <div class="row-icon"><Icon name="image" size={18} /></div>
           <div class="row-text">
@@ -140,48 +140,11 @@
           </div>
         </div>
         <div class="row">
-          <div class="row-icon"><Icon name="play" size={16} /></div>
-          <div class="row-text">
-            <span class="row-name">Bildschirmschoner</span>
-            <span class="hint">
-              {settings.saver_content === "cat"
-                ? "Mit der Katze: nur der LED-Effekt nach dieser Zeit"
-                : "Startet nach dieser Zeit ohne Bedienung"}
-            </span>
-          </div>
-          <select
-            class="input select"
-            value={settings.screensaver_s}
-            onchange={(e) => change("screensaver_s", +e.currentTarget.value)}
-          >
-            {#each settings.screensaver_options_s as s (s)}
-              <option value={s}>{durationText(s)}</option>
-            {/each}
-          </select>
-        </div>
-        {#if settings.saver_content}
-          <div class="row">
-            <div class="row-icon"><Icon name="home" size={18} /></div>
-            <div class="row-text">
-              <span class="row-name">Schoner-Motiv</span>
-              <span class="hint">
-                {settings.saver_content === "cat"
-                  ? "Immer zu sehen, auch beim Bedienen; Tippen streichelt sie"
-                  : "Ohne GIFs auf dem Gerät: Ringe"}
-              </span>
-            </div>
-            <div class="segmented" role="group" aria-label="Schoner-Motiv">
-              <button class:on={settings.saver_content === "gifs"} onclick={() => change("saver_content", "gifs")}>GIFs</button>
-              <button class:on={settings.saver_content === "cat"} onclick={() => change("saver_content", "cat")}>Katze</button>
-            </div>
-          </div>
-        {/if}
-        <div class="row">
           <div class="row-icon"><Icon name="power" size={18} /></div>
           <div class="row-text">
-            <span class="row-name">Ruhezustand</span>
+            <span class="row-name">Standby nach</span>
             <span class="hint">
-              {settings.sleep_dim ? "Display gedimmt" : "Display aus"}, LEDs aus nach dieser Zeit ohne Bedienung
+              Ohne Bedienung: {settings.saver_content === "gifs" ? "" : "Finn schläft ein, "}Display {settings.sleep_dim ? "gedimmt" : "aus"}, LEDs wie unter „Im Standby“ beim LED-Ring
             </span>
           </div>
           <select class="input select" value={settings.sleep_s} onchange={(e) => change("sleep_s", +e.currentTarget.value)}>
@@ -190,17 +153,56 @@
             {/each}
           </select>
         </div>
-        {#if settings.sleep_dim !== undefined}
+        {#if settings.sleep_dim !== undefined && settings.sleep_s !== 0}
           <div class="row">
             <div class="row-icon"><Icon name="eye_close" size={18} /></div>
             <div class="row-text">
-              <span class="row-name">Im Ruhezustand</span>
-              <span class="hint">Gedimmt: die Katze bzw. das GIF bleibt schwach sichtbar</span>
+              <span class="row-name">Im Standby</span>
+              <span class="hint">Gedimmt: der schlafende Finn bzw. das GIF bleibt schwach sichtbar</span>
             </div>
-            <div class="segmented" role="group" aria-label="Display im Ruhezustand">
-              <button class:on={!settings.sleep_dim} onclick={() => change("sleep_dim", false)}>Display aus</button>
+            <div class="segmented" role="group" aria-label="Im Standby">
+              <button class:on={!settings.sleep_dim} onclick={() => change("sleep_dim", false)}>Aus</button>
               <button class:on={settings.sleep_dim} onclick={() => change("sleep_dim", true)}>Gedimmt</button>
             </div>
+          </div>
+        {/if}
+      </section>
+
+      <section class="card">
+        <div class="card-title">Modus</div>
+        {#if settings.saver_content}
+          <div class="row">
+            <div class="row-icon"><Icon name="home" size={18} /></div>
+            <div class="row-text">
+              <span class="row-name">Modus</span>
+              <span class="hint">
+                {settings.saver_content === "cat"
+                  ? "Finn ist immer zu sehen, auch beim Bedienen; Tippen streichelt ihn"
+                  : "GIFs als Bildschirmschoner (ohne GIFs auf dem Gerät: Ringe)"}
+              </span>
+            </div>
+            <div class="segmented" role="group" aria-label="Modus">
+              <button class:on={settings.saver_content === "cat"} onclick={() => change("saver_content", "cat")}>Katze</button>
+              <button class:on={settings.saver_content === "gifs"} onclick={() => change("saver_content", "gifs")}>GIFs</button>
+            </div>
+          </div>
+        {/if}
+        {#if settings.saver_content === "gifs"}
+          <div class="row">
+            <div class="row-icon"><Icon name="play" size={16} /></div>
+            <div class="row-text">
+              <span class="row-name">Schoner nach</span>
+              <span class="hint">Ohne Bedienung startet der GIF-Schoner (vor dem Standby)</span>
+            </div>
+            <select
+              class="input select"
+              value={settings.screensaver_s}
+              onchange={(e) => change("screensaver_s", +e.currentTarget.value)}
+            >
+              {#each settings.screensaver_options_s as s (s)}
+                <option value={s}>{durationText(s)}</option>
+              {/each}
+            </select>
           </div>
         {/if}
       </section>
@@ -262,8 +264,8 @@
           <div class="row">
             <div class="row-icon"><Icon name="loop" size={16} /></div>
             <div class="row-text">
-              <span class="row-name">Dauer</span>
-              <span class="hint">So lange leuchten die LEDs beim Bedienen nach</span>
+              <span class="row-name">Aufleuchten</span>
+              <span class="hint">So lange leuchten die LEDs beim Drehen und Klicken nach</span>
             </div>
             <select
               class="input select"
@@ -279,7 +281,9 @@
             <div class="row-icon"><Icon name="eye_open" size={18} /></div>
             <div class="row-text">
               <span class="row-name">Grundlicht</span>
-              <span class="hint">LEDs leuchten im Betrieb dauerhaft in der LED-Farbe</span>
+              <span class="hint">
+                Leuchtet dauerhaft in der LED-Farbe, {settings.saver_content === "gifs" ? "bis Schoner oder Standby" : "solange Finn wach ist"}
+              </span>
             </div>
             <div class="segmented" role="group" aria-label="Grundlicht">
               {#each AMBIENT_TEXTS as text, i (text)}
@@ -290,10 +294,12 @@
           <div class="row">
             <div class="row-icon"><Icon name="shuffle" size={18} /></div>
             <div class="row-text">
-              <span class="row-name">Im Bildschirmschoner</span>
-              <span class="hint">Im Ruhezustand sind die LEDs immer aus</span>
+              <span class="row-name">Im Standby</span>
+              <span class="hint">
+                {settings.saver_content === "gifs" ? "Im Schoner und im Standby" : "Während Finn schläft"}; „Gedimmt“ ist nie heller als das Grundlicht
+              </span>
             </div>
-            <div class="segmented" role="group" aria-label="LEDs im Bildschirmschoner">
+            <div class="segmented" role="group" aria-label="LEDs im Standby">
               {#each IDLE_TEXTS as text, i (text)}
                 <button class:on={settings.led_idle === i} onclick={() => change("led_idle", i)}>{text}</button>
               {/each}
