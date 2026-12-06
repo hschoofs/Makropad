@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 
+#include "background.h"
 #include "cat_sprites.h"  // Herzen, Sterne, "Z"
 #include "finn_sprites.h"
 #include "font_de.h"
@@ -11,10 +12,12 @@
 namespace {
 
 // ---------- Bild ----------
-// Finn (64x64, Paletten-Indizes) und die Effekte werden in einer kleinen Leinwand zusammengesetzt
-// und dann 3-fach vergroessert in ein RGB565-Bild kopiert, das LVGL anzeigt.
+// Hintergrund (80x80), Finn (64x64, Paletten-Indizes) und die Effekte werden in einer kleinen Leinwand
+// zusammengesetzt und dann 3-fach vergroessert in ein RGB565-Bild kopiert, das LVGL anzeigt (ganzes Display).
 constexpr int SCALE = 3;
-constexpr int IMG_SIZE = FINN_SIZE * SCALE;  // 192 px
+constexpr int CANVAS = background::SIZE;    // 80 logische Pixel
+constexpr int IMG_SIZE = CANVAS * SCALE;     // 240 px
+constexpr lv_opa_t SLEEP_DARKEN = 110;       // schlaeft Finn, wird der Hintergrund dunkler
 
 constexpr uint32_t TICK_MS = 30;             // so oft wird geprueft, ob sich das Bild aendert
 constexpr uint32_t SLEEP_AFTER_MS = 60000;   // ohne Beachtung schlaeft Finn ein
@@ -35,7 +38,7 @@ lv_img_dsc_t dsc;
 uint16_t *pixels = nullptr;  // IMG_SIZE x IMG_SIZE, RGB565 wie von LVGL erwartet
 uint16_t finnColors[FINN_PALETTE_SIZE];
 uint16_t effectColors[CAT_PALETTE_SIZE];
-uint16_t canvas[FINN_SIZE][FINN_SIZE];
+uint16_t canvas[CANVAS][CANVAS];
 
 // Ein Bild ist eine Liste von Ebenen: ein Finn-Bild und ggf. Effekte darueber
 constexpr uint16_t EFFECT = 0x8000;  // Kennung fuer Effekt-Teile (sonst Index in FINN_FRAMES)
@@ -48,6 +51,10 @@ Op ops[MAX_OPS];
 int opCount = 0;
 Op drawn[MAX_OPS];
 int drawnCount = -1;  // -1 = neu zeichnen erzwingen
+bool drawnDark = false;
+// Finns Position in der Leinwand (vom Hintergrund vorgegeben)
+int finnX = background::FINN_DEFAULT;
+int finnY = background::FINN_DEFAULT;
 
 // ---------- Ablaeufe ----------
 enum class Act : uint8_t {
@@ -144,8 +151,9 @@ void interact(uint32_t now, Act wanted) {
   if (wanted != Act::None) start(wanted, now);
 }
 
+// x, y relativ zu Finns linker oberer Ecke
 void add(uint16_t id, int x, int y) {
-  if (opCount < MAX_OPS) ops[opCount++] = {id, (int8_t)x, (int8_t)y};
+  if (opCount < MAX_OPS) ops[opCount++] = {id, (int8_t)(x + finnX), (int8_t)(y + finnY)};
 }
 
 // ---------- Bild zusammenstellen ----------
@@ -225,35 +233,51 @@ void build(uint32_t now) {
 }
 
 // ---------- Zeichnen ----------
-void render() {
-  memset(canvas, 0, sizeof(canvas));
+void render(bool dark) {
+  if (background::active()) {
+    const uint16_t *bg = background::pixels();
+    if (dark) {
+      for (int i = 0; i < CANVAS * CANVAS; ++i) {
+        lv_color_t c;
+        c.full = bg[i];
+        (&canvas[0][0])[i] = lv_color_mix(lv_color_black(), c, SLEEP_DARKEN).full;
+      }
+    } else {
+      memcpy(canvas, bg, sizeof(canvas));
+    }
+  } else {
+    memset(canvas, 0, sizeof(canvas));
+  }
   for (int i = 0; i < opCount; ++i) {
     const Op &op = ops[i];
     if (op.id & EFFECT) {
       const CatPart &p = CAT_PARTS[op.id & ~EFFECT];
       for (int y = 0; y < p.h; ++y) {
         const int cy = op.y + y;
-        if (cy < 0 || cy >= FINN_SIZE) continue;
+        if (cy < 0 || cy >= CANVAS) continue;
         for (int x = 0; x < p.w; ++x) {
           const int cx = op.x + x;
           const uint8_t c = p.px[y * p.w + x];
-          if (c && cx >= 0 && cx < FINN_SIZE) canvas[cy][cx] = effectColors[c];
+          if (c && cx >= 0 && cx < CANVAS) canvas[cy][cx] = effectColors[c];
         }
       }
     } else {
       const uint8_t *src = FINN_FRAMES[op.id];
       for (int y = 0; y < FINN_SIZE; ++y) {
+        const int cy = op.y + y;
+        if (cy < 0 || cy >= CANVAS) continue;
         for (int x = 0; x < FINN_SIZE; ++x) {
+          const int cx = op.x + x;
           const uint8_t c = src[y * FINN_SIZE + x];
-          if (c) canvas[y][x] = finnColors[c];
+          if (c && cx >= 0 && cx < CANVAS) canvas[cy][cx] = finnColors[c];
         }
       }
     }
   }
   // vergroessern: jede Zeile einmal berechnen und dann kopieren
-  for (int y = 0; y < FINN_SIZE; ++y) {
+  for (int y = 0; y < CANVAS; ++y) {
     uint16_t *row = pixels + y * SCALE * IMG_SIZE;
-    for (int x = 0; x < FINN_SIZE; ++x) {
+    for (int x = 0; x < CANVAS; ++x) {
       const uint16_t c = canvas[y][x];
       for (int s = 0; s < SCALE; ++s) row[x * SCALE + s] = c;
     }
@@ -263,15 +287,28 @@ void render() {
   lv_obj_invalidate(img);
 }
 
+void placeInfo();
+
 void frame(uint32_t now, bool force) {
   if (!force && now - lastTick < TICK_MS) return;
   lastTick = now;
+  const bool bgChanged = background::update(now);
+  if (background::finnX() != finnX || background::finnY() != finnY) {
+    finnX = background::finnX();
+    finnY = background::finnY();
+    placeInfo();
+  }
   opCount = 0;
   build(now);
-  if (!force && opCount == drawnCount && memcmp(ops, drawn, opCount * sizeof(Op)) == 0) return;
+  const bool dark = asleep && background::active();
+  if (!force && !bgChanged && dark == drawnDark && opCount == drawnCount &&
+      memcmp(ops, drawn, opCount * sizeof(Op)) == 0) {
+    return;
+  }
   memcpy(drawn, ops, opCount * sizeof(Op));
   drawnCount = opCount;
-  render();
+  drawnDark = dark;
+  render(dark);
 }
 
 void fadeInfo(void *obj, int32_t opa) {
@@ -280,6 +317,16 @@ void fadeInfo(void *obj, int32_t opa) {
 
 uint16_t rgb565(uint32_t rgb) {
   return lv_color_hex(rgb).full;
+}
+
+constexpr int INFO_WIDTH = 100;
+constexpr int INFO_PAD_X = 6;
+constexpr int INFO_PAD_Y = 2;
+
+// Info oben links ueber Finns Ruecken (rechts oben ist sein Kopf); wandert mit Finn
+void placeInfo() {
+  lv_obj_align(infoLabel, LV_ALIGN_CENTER, -46 + (finnX - background::FINN_DEFAULT) * SCALE,
+               -58 + (finnY - background::FINN_DEFAULT) * SCALE);
 }
 
 }  // namespace
@@ -309,13 +356,17 @@ bool begin(lv_obj_t *screen) {
   lv_img_set_src(img, &dsc);
   lv_obj_center(img);
 
-  // Info oben links ueber Finns Ruecken (rechts oben ist sein Kopf)
   infoLabel = lv_label_create(layer);
   lv_obj_set_style_text_font(infoLabel, &font_de_14, 0);
   lv_obj_set_style_text_align(infoLabel, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(infoLabel, LV_LABEL_LONG_WRAP);
-  lv_obj_set_width(infoLabel, 100);
-  lv_obj_align(infoLabel, LV_ALIGN_CENTER, -46, -58);
+  lv_obj_set_width(infoLabel, INFO_WIDTH);
+  // dunkles Feld hinter der Info, damit sie auf jedem Hintergrund lesbar ist (nur mit Hintergrund sichtbar)
+  lv_obj_set_style_bg_color(infoLabel, lv_color_black(), 0);
+  lv_obj_set_style_radius(infoLabel, 8, 0);
+  lv_obj_set_style_pad_hor(infoLabel, INFO_PAD_X, 0);
+  lv_obj_set_style_pad_ver(infoLabel, INFO_PAD_Y, 0);
+  placeInfo();
   lv_obj_set_style_opa(infoLabel, LV_OPA_TRANSP, 0);
   lv_label_set_text(infoLabel, "");
 
@@ -373,6 +424,12 @@ void info(const char *symbol, const char *text, lv_color_t color) {
   if (!layer) return;
   lv_label_set_text_fmt(infoLabel, "%s %s", symbol, text);
   lv_obj_set_style_text_color(infoLabel, color, 0);
+  // Feld so breit wie der Text (hoechstens INFO_WIDTH, dann umbrechen)
+  lv_point_t size;
+  lv_txt_get_size(&size, lv_label_get_text(infoLabel), &font_de_14, 0, 0, INFO_WIDTH, LV_TEXT_FLAG_NONE);
+  lv_obj_set_width(infoLabel, size.x + 2 * INFO_PAD_X);
+  lv_obj_set_style_bg_opa(infoLabel, background::active() ? LV_OPA_60 : LV_OPA_TRANSP, 0);
+  placeInfo();
   lv_anim_del(infoLabel, fadeInfo);
   lv_obj_set_style_opa(infoLabel, LV_OPA_COVER, 0);
   lv_anim_t a;

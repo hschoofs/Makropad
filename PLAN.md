@@ -143,8 +143,8 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 - Einstellungen (`get_settings` / `set_settings`): `brightness`, `leds`, `screensaver_s`, `sleep_s`, `sleep_dim` (Display nur dimmen), `scroll_reverse`,
   Farben als Zahl 0xRRGGBB: `mode_colors` (Lautstärke, Scrollen, Zoom), `led_fixed` + `led_color`, `mute_color`, `macro_color`;
   LEDs: `led_flash_ms` (Dauer des Aufleuchtens), `led_ambient` (Grundlicht 0–3), `led_idle` (Schoner: aus/gedimmt/atmen/kreisen),
-  `saver_content` (`gifs` oder `cat`);
-  nur lesend: `*_options_*`, `led_palette` (am Gerät wählbare Farben)
+  `saver_content` (`gifs` oder `cat`), `background` (Datei in `backgrounds/`, leer = keiner);
+  nur lesend: `*_options_*`, `background_options` (vorhandene Hintergründe), `led_palette` (am Gerät wählbare Farben)
 - Später (Live): `live` mit `volume`, `muted`, `app`
 - Die App gilt als verbunden, solange innerhalb von 5 s eine Nachricht kommt (`ping` alle 2 s);
   dann ist das USB-Laufwerk ausgegraut bzw. wird geschlossen.
@@ -218,6 +218,23 @@ Reihenfolge:
 2. Putzen und Laufen, Stimmung + Leckerlis (in NVS gespeichert), Füttern, zufällige Ereignisse
 3. Uhrzeit/Datum von der App (Tageszeit, besondere Tage), Zubehör, App-Seite (Name, Statistik)
 4. Später: Tamagotchi-Modus, weitere Tiere, eigene Sprite-Sheets per App hochladen
+
+### Hintergründe
+
+- **Format:** Pixel-Art 80×80, 3-fach vergrößert (= ganzes runde Display, gleiche Pixelgröße wie Finn). Die Firmware
+  setzt Hintergrund, Finn und Effekte in einem Bild zusammen; der Boden liegt auf Höhe von Finns Pfoten.
+- **Animiert:** ruhig, 4–8 Bilder/s (Lichterkette, Regen am Fenster, Kaminfeuer, Sterne, Wolken). Schläft Finn,
+  wird der Hintergrund dunkler.
+- **Wechselbar:** GIF 80×80 (1 Bild = statisch) im Ordner `backgrounds/` auf dem Laufwerk. Gerätemenü
+  „Hintergrund“ (Aus + vorhandene), App-Bereich „Hintergründe“ (Vorschau, Hochladen, Löschen; eigene Bilder werden
+  kantenscharf auf 80×80 umgerechnet). Später automatisch nach Tageszeit/Jahreszeit (Uhrzeit aus Phase 3).
+- **Info-Zeile** bekommt ein dunkles, halbtransparentes Feld, damit sie auf jedem Hintergrund lesbar bleibt.
+- **Inhalte:** mit PixelLab erzeugt oder aus eigenen Fotos (Foto → Pixel-Art → Animation). Originalfotos bleiben
+  lokal (`assets/**/source/` ist in .gitignore), nur die fertigen Pixel-Art-Fassungen kommen ins Repository.
+- **Stand:** Firmware fertig (Ebene, Menü „Hintergrund“, Ordner `backgrounds/`, Finn-Position als GIF-Kommentar
+  `finn_x=… finn_y=…`, dunkles Feld hinter der Info, im Schlaf abgedunkelt). Erster Hintergrund: Weihnachtsbaum aus
+  eigenem Foto (`tools/make_background.py`, Lichterkette funkelt). Offen: weitere Hintergründe, App-Bereich,
+  Wechsel nach Tages-/Jahreszeit.
 
 ## Arbeitsweise
 

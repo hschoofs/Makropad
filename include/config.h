@@ -64,6 +64,10 @@ constexpr uint32_t MACRO_COLOR = 0x3E63DD;
 constexpr uint32_t MACRO_TIMEOUT_MS = 30000;
 constexpr size_t GIF_MAX_BYTES = 4 * 1024 * 1024;  // groessere Dateien werden uebersprungen
 
+// --- Hintergruende fuer Finn (GIF 80x80) ---
+constexpr const char *BACKGROUND_DIR = "/backgrounds";
+constexpr size_t BACKGROUND_MAX_BYTES = 1024 * 1024;
+
 // --- LED-Ring ---
 constexpr uint32_t LED_COLOR = 0x2EBD59;       // Startfarbe = Farbe des Modus Lautstaerke (mode.h)
 constexpr uint32_t LED_COLOR_MUTE = 0xE5484D;  // Stumm

@@ -8,6 +8,7 @@
 #include "gifs.h"
 #include "leds.h"
 #include "applink.h"
+#include "background.h"
 #include "storage.h"
 
 namespace {
@@ -17,6 +18,7 @@ enum Item {
   BRIGHTNESS,
   SCREENSAVER,
   SAVER_MOTIF,
+  BACKGROUND,
   SLEEP,
   SLEEP_DIM,
   LEDS,
@@ -81,6 +83,7 @@ settings::Values values = {
     FLASH_DEFAULT_INDEX,
     0,
     settings::LedIdle::Dim,
+    "",
 };
 bool unsaved = false;
 Preferences prefs;
@@ -132,6 +135,20 @@ int colorChoice() {
   return -1;
 }
 
+// Auswahl des Hintergrunds: 0 = keiner, 1.. = Datei; -1 = gespeicherte Datei fehlt gerade
+int backgroundChoice() {
+  if (!values.background[0]) return 0;
+  for (int i = 0; i < background::count(); ++i) {
+    if (strcasecmp(background::fileName(i), values.background) == 0) return i + 1;
+  }
+  return -1;
+}
+
+void setBackground(const char *name) {
+  strlcpy(values.background, name, sizeof(values.background));
+  background::select(values.background);
+}
+
 }  // namespace
 
 namespace settings {
@@ -158,12 +175,15 @@ void begin() {
   values.flashIndex = clampInt(prefs.getUChar("ledflash", values.flashIndex), 0, FLASH_COUNT - 1);
   values.ambientIndex = clampInt(prefs.getUChar("ledambient", values.ambientIndex), 0, LED_AMBIENT_COUNT - 1);
   values.ledIdle = (LedIdle)clampInt(prefs.getUChar("ledidle", (uint8_t)values.ledIdle), 0, LED_IDLE_COUNT - 1);
+  prefs.getString("bg", values.background, sizeof(values.background));
+  if (values.background[0] && !background::validName(values.background)) values.background[0] = '\0';
   prefs.end();
 }
 
 void applyAll() {
   display::setBrightness(values.brightness);
   leds::refresh();
+  background::select(values.background);
 }
 
 const Values &get() {
@@ -207,6 +227,7 @@ const char *name(int item) {
     case BRIGHTNESS: return "Helligkeit";
     case SCREENSAVER: return "Bildschirmschoner";
     case SAVER_MOTIF: return "Schoner-Motiv";
+    case BACKGROUND: return "Hintergrund";
     case SLEEP: return "Ruhezustand";
     case SLEEP_DIM: return "Im Ruhezustand";
     case LEDS: return "LED-Helligkeit";
@@ -225,6 +246,7 @@ const char *symbol(int item) {
     case BRIGHTNESS: return LV_SYMBOL_IMAGE;
     case SCREENSAVER: return LV_SYMBOL_PLAY;
     case SAVER_MOTIF: return LV_SYMBOL_HOME;
+    case BACKGROUND: return LV_SYMBOL_DIRECTORY;
     case SLEEP: return LV_SYMBOL_POWER;
     case SLEEP_DIM: return LV_SYMBOL_EYE_CLOSE;
     case LEDS: return LV_SYMBOL_CHARGE;
@@ -251,6 +273,13 @@ String valueText(int item) {
     case BRIGHTNESS: return String(values.brightness) + " %";
     case SCREENSAVER: return SAVER_TEXTS[values.saverIndex];
     case SAVER_MOTIF: return values.saverMotif == SaverMotif::Cat ? "Katze" : "GIFs";
+    case BACKGROUND: {
+      if (!values.background[0]) return "Aus";
+      String name = values.background;
+      name = name.substring(0, name.length() - 4);  // ohne ".gif"
+      if (name.length() > 14) name = name.substring(0, 12) + "...";
+      return name;
+    }
     case SLEEP: return SLEEP_TEXTS[values.sleepIndex];
     case SLEEP_DIM: return values.sleepDim ? "Gedimmt" : "Display aus";
     case LEDS: return values.ledLevel == 0 ? String("Aus") : String(values.ledLevel) + " %";
@@ -273,6 +302,7 @@ String valueText(int item) {
 bool isOn(int item) {
   switch (item) {
     case SCREENSAVER: return screensaverDelayMs() != 0;
+    case BACKGROUND: return values.background[0] != '\0';
     case SLEEP: return sleepDelayMs() != 0;
     case LEDS: return values.ledLevel > 0;
     case LED_AMBIENT: return values.ambientIndex > 0;
@@ -306,6 +336,14 @@ String detailText(int item) {
     }
     case SCREENSAVER:
       return values.saverMotif == SaverMotif::Cat ? "Katze: nur LED-Effekt" : "";
+    case BACKGROUND: {
+      if (backgroundChoice() < 0) return "Datei fehlt";
+      if (values.saverMotif != SaverMotif::Cat) return "nur mit Motiv Katze";
+      if (background::count() == 0) return "Ordner backgrounds leer";
+      char text[32];
+      snprintf(text, sizeof(text), "%d verfügbar", background::count());
+      return text;
+    }
     case SLEEP:
       if (!sleepDelayMs()) return "";
       return values.sleepDim ? "Display gedimmt ohne Bedienung" : "Display aus ohne Bedienung";
@@ -397,6 +435,14 @@ void adjust(int item, int delta) {
       values.ledIdle = (LedIdle)clampInt((int)values.ledIdle + step, 0, LED_IDLE_COUNT - 1);
       leds::previewIdle();
       break;
+    case BACKGROUND: {
+      // 0 = keiner, 1..count = Datei; eine fehlende Datei wird beim Drehen ersetzt
+      const int current = backgroundChoice();
+      const int next = current < 0 ? (step > 0 ? 1 : 0) : clampInt(current + step, 0, background::count());
+      if (next == current) return;
+      setBackground(next > 0 ? background::fileName(next - 1) : "");
+      break;
+    }
     default:
       return;
   }
@@ -425,6 +471,7 @@ void save() {
   prefs.putUChar("ledflash", values.flashIndex);
   prefs.putUChar("ledambient", values.ambientIndex);
   prefs.putUChar("ledidle", (uint8_t)values.ledIdle);
+  prefs.putString("bg", values.background);
   prefs.end();
   unsaved = false;
 }
@@ -454,6 +501,8 @@ void toJson(JsonObject out) {
   for (uint16_t ms : FLASH_MS) flashOptions.add(ms);
   out["led_ambient"] = values.ambientIndex;
   out["led_idle"] = (int)values.ledIdle;
+  out["background"] = values.background;
+  background::listJson(out["background_options"].to<JsonArray>());
 }
 
 void fromJson(JsonObjectConst in) {
@@ -490,6 +539,10 @@ void fromJson(JsonObjectConst in) {
   if (in["led_flash_ms"].is<uint32_t>()) values.flashIndex = nearestFlash(in["led_flash_ms"].as<uint32_t>());
   if (in["led_ambient"].is<int>()) values.ambientIndex = clampInt(in["led_ambient"].as<int>(), 0, LED_AMBIENT_COUNT - 1);
   if (in["led_idle"].is<int>()) values.ledIdle = (LedIdle)clampInt(in["led_idle"].as<int>(), 0, LED_IDLE_COUNT - 1);
+  if (in["background"].is<const char *>()) {
+    const char *name = in["background"].as<const char *>();
+    if (!name[0] || background::validName(name)) setBackground(name);
+  }
   leds::refresh();
   unsaved = true;
   save();

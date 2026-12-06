@@ -37,6 +37,8 @@ struct Values {
   uint8_t flashIndex;               // Dauer des Aufleuchtens (Index in die Liste)
   uint8_t ambientIndex;             // Grundlicht 0 = aus .. 3 = hell
   LedIdle ledIdle;
+  // --- Finn ---
+  char background[65];              // Datei im Ordner backgrounds/, leer = kein Hintergrund
 };
 
 // Gespeicherte Werte laden (ohne sie anzuwenden)

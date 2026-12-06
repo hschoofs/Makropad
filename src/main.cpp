@@ -10,6 +10,7 @@
 #include "devconfig.h"
 #include "leds.h"
 #include "applink.h"
+#include "background.h"
 #include "macros.h"
 #include "mode.h"
 #include "pet.h"
@@ -269,6 +270,7 @@ void setup() {
   macros::begin();
   devconfig::load();  // Makros + GIF-Status aus der Datei
   gifs::scan();
+  background::scan();
   hid::begin();
   input::begin();
   display::begin();
@@ -306,6 +308,7 @@ void loop() {
   storage::update();
   if (storage::takeChanged()) {
     gifs::scan();
+    background::scan();
     ui::reloadScreensaver();
     out::printf("[%7lu] Laufwerk geaendert, %d GIFs\n", millis(), gifs::count());
   }

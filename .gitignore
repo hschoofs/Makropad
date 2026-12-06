@@ -8,3 +8,6 @@
 data/gifs/*.gif
 font_preview.bmp
 __pycache__/
+
+# Originalbilder (privat): nur die fertigen Pixel-Art-Fassungen kommen ins Repository
+assets/**/source/
