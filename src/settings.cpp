@@ -16,7 +16,9 @@ namespace {
 enum Item {
   BRIGHTNESS,
   SCREENSAVER,
+  SAVER_MOTIF,
   SLEEP,
+  SLEEP_DIM,
   LEDS,
   LED_COLOR,
   LED_DURATION,
@@ -38,6 +40,7 @@ constexpr int SLEEP_COUNT = sizeof(SLEEP_DELAYS_MS) / sizeof(SLEEP_DELAYS_MS[0])
 constexpr int SLEEP_DEFAULT_INDEX = 2;  // 15 min
 
 constexpr int BRIGHTNESS_MIN = 5;  // darunter ist das Display praktisch schwarz
+constexpr int DIM_BRIGHTNESS = 10;  // gedimmter Ruhezustand
 
 // Dauer des Aufleuchtens
 const uint16_t FLASH_MS[] = {200, 300, 500, 800, 1200, 2000};
@@ -66,7 +69,9 @@ settings::Values values = {
     config::DISPLAY_BRIGHTNESS,
     config::LED_DEFAULT_LEVEL,
     0,
+    settings::SaverMotif::Gifs,
     SLEEP_DEFAULT_INDEX,
+    false,
     config::SCROLL_REVERSE,
     {modeInfo(Mode::Volume).color, modeInfo(Mode::Scroll).color, modeInfo(Mode::Zoom).color},
     false,
@@ -136,7 +141,10 @@ void begin() {
   values.brightness = clampInt(prefs.getUChar("bright", values.brightness), BRIGHTNESS_MIN, 100);
   values.ledLevel = clampInt(prefs.getUChar("led", values.ledLevel), 0, 100);
   values.saverIndex = clampInt(prefs.getUChar("saver", values.saverIndex), 0, SAVER_COUNT - 1);
+  values.saverMotif =
+      (SaverMotif)clampInt(prefs.getUChar("savermotif", (uint8_t)values.saverMotif), 0, SAVER_MOTIF_COUNT - 1);
   values.sleepIndex = clampInt(prefs.getUChar("sleep", values.sleepIndex), 0, SLEEP_COUNT - 1);
+  values.sleepDim = prefs.getBool("sleepdim", values.sleepDim);
   values.scrollReverse = prefs.getBool("scrollrev", values.scrollReverse);
   char key[8];
   for (int m = 0; m < MODE_COUNT; ++m) {
@@ -170,6 +178,10 @@ uint32_t sleepDelayMs() {
   return SLEEP_DELAYS_MS[values.sleepIndex];
 }
 
+uint8_t dimBrightness() {
+  return min<int>(DIM_BRIGHTNESS, values.brightness);
+}
+
 uint32_t modeColor(Mode m) {
   return values.modeColors[static_cast<int>(m)];
 }
@@ -194,7 +206,9 @@ const char *name(int item) {
   switch (item) {
     case BRIGHTNESS: return "Helligkeit";
     case SCREENSAVER: return "Bildschirmschoner";
+    case SAVER_MOTIF: return "Schoner-Motiv";
     case SLEEP: return "Ruhezustand";
+    case SLEEP_DIM: return "Im Ruhezustand";
     case LEDS: return "LED-Helligkeit";
     case LED_COLOR: return "LED-Farbe";
     case LED_DURATION: return "LED-Dauer";
@@ -210,7 +224,9 @@ const char *symbol(int item) {
   switch (item) {
     case BRIGHTNESS: return LV_SYMBOL_IMAGE;
     case SCREENSAVER: return LV_SYMBOL_PLAY;
+    case SAVER_MOTIF: return LV_SYMBOL_HOME;
     case SLEEP: return LV_SYMBOL_POWER;
+    case SLEEP_DIM: return LV_SYMBOL_EYE_CLOSE;
     case LEDS: return LV_SYMBOL_CHARGE;
     case LED_COLOR: return LV_SYMBOL_TINT;
     case LED_DURATION: return LV_SYMBOL_LOOP;
@@ -227,14 +243,16 @@ bool isContinuous(int item) {
 }
 
 bool isToggle(int item) {
-  return item == USB_DRIVE || item == SCROLL_DIRECTION;
+  return item == USB_DRIVE || item == SCROLL_DIRECTION || item == SAVER_MOTIF || item == SLEEP_DIM;
 }
 
 String valueText(int item) {
   switch (item) {
     case BRIGHTNESS: return String(values.brightness) + " %";
     case SCREENSAVER: return SAVER_TEXTS[values.saverIndex];
+    case SAVER_MOTIF: return values.saverMotif == SaverMotif::Cat ? "Katze" : "GIFs";
     case SLEEP: return SLEEP_TEXTS[values.sleepIndex];
+    case SLEEP_DIM: return values.sleepDim ? "Gedimmt" : "Display aus";
     case LEDS: return values.ledLevel == 0 ? String("Aus") : String(values.ledLevel) + " %";
     case LED_COLOR: {
       const int choice = colorChoice();
@@ -279,8 +297,20 @@ int valuePercent(int item) {
 
 String detailText(int item) {
   switch (item) {
+    case SAVER_MOTIF: {
+      if (values.saverMotif == SaverMotif::Cat) return "Tippen = Streicheln";
+      if (gifs::count() == 0) return "keine GIFs: Ringe";
+      char text[24];
+      snprintf(text, sizeof(text), "%d GIFs", gifs::count());
+      return text;
+    }
+    case SCREENSAVER:
+      return values.saverMotif == SaverMotif::Cat ? "Katze: nur LED-Effekt" : "";
     case SLEEP:
-      return sleepDelayMs() ? "Display aus ohne Bedienung" : "";
+      if (!sleepDelayMs()) return "";
+      return values.sleepDim ? "Display gedimmt ohne Bedienung" : "Display aus ohne Bedienung";
+    case SLEEP_DIM:
+      return "LEDs sind dann aus";
     case LED_COLOR:
       return values.ledFixed ? "für alle Modi" : "je nach Modus";
     case LED_DURATION:
@@ -313,6 +343,16 @@ void toggle(int item) {
       break;
     case SCROLL_DIRECTION:
       values.scrollReverse = !values.scrollReverse;
+      unsaved = true;
+      save();
+      break;
+    case SLEEP_DIM:
+      values.sleepDim = !values.sleepDim;
+      unsaved = true;
+      save();
+      break;
+    case SAVER_MOTIF:
+      values.saverMotif = values.saverMotif == SaverMotif::Cat ? SaverMotif::Gifs : SaverMotif::Cat;
       unsaved = true;
       save();
       break;
@@ -369,7 +409,9 @@ void save() {
   prefs.putUChar("bright", values.brightness);
   prefs.putUChar("led", values.ledLevel);
   prefs.putUChar("saver", values.saverIndex);
+  prefs.putUChar("savermotif", (uint8_t)values.saverMotif);
   prefs.putUChar("sleep", values.sleepIndex);
+  prefs.putBool("sleepdim", values.sleepDim);
   prefs.putBool("scrollrev", values.scrollReverse);
   char key[8];
   for (int m = 0; m < MODE_COUNT; ++m) {
@@ -393,8 +435,10 @@ void toJson(JsonObject out) {
   out["leds"] = values.ledLevel;
   out["screensaver_s"] = SAVER_DELAYS_MS[values.saverIndex] / 1000;
   addOptions(out["screensaver_options_s"].to<JsonArray>(), SAVER_DELAYS_MS, SAVER_COUNT);
+  out["saver_content"] = values.saverMotif == SaverMotif::Cat ? "cat" : "gifs";
   out["sleep_s"] = SLEEP_DELAYS_MS[values.sleepIndex] / 1000;
   addOptions(out["sleep_options_s"].to<JsonArray>(), SLEEP_DELAYS_MS, SLEEP_COUNT);
+  out["sleep_dim"] = values.sleepDim;
   out["scroll_reverse"] = values.scrollReverse;
 
   JsonArray modeColors = out["mode_colors"].to<JsonArray>();
@@ -423,9 +467,13 @@ void fromJson(JsonObjectConst in) {
   if (in["screensaver_s"].is<uint32_t>()) {
     values.saverIndex = nearestIndex(SAVER_DELAYS_MS, SAVER_COUNT, in["screensaver_s"].as<uint32_t>());
   }
+  if (in["saver_content"].is<const char *>()) {
+    values.saverMotif = strcmp(in["saver_content"].as<const char *>(), "cat") == 0 ? SaverMotif::Cat : SaverMotif::Gifs;
+  }
   if (in["sleep_s"].is<uint32_t>()) {
     values.sleepIndex = nearestIndex(SLEEP_DELAYS_MS, SLEEP_COUNT, in["sleep_s"].as<uint32_t>());
   }
+  if (in["sleep_dim"].is<bool>()) values.sleepDim = in["sleep_dim"].as<bool>();
   if (in["scroll_reverse"].is<bool>()) {
     values.scrollReverse = in["scroll_reverse"].as<bool>();
   }

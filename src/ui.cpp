@@ -9,6 +9,7 @@
 #include "font_de.h"
 #include "gifs.h"
 #include "macros.h"
+#include "pet.h"
 #include "settings.h"
 #include "storage.h"
 
@@ -64,7 +65,11 @@ lv_img_dsc_t gifDsc;
 
 uint32_t lastActivity = 0;
 bool saverActive = false;
-bool sleeping = false;  // Ruhezustand: Display-Beleuchtung aus, keine Animation
+bool catShown = false;  // Katze ist der Startbildschirm (bleibt beim Bedienen sichtbar)
+bool sleeping = false;  // Ruhezustand: Display aus (keine Animation) oder gedimmt
+bool dimmed = false;    // Ruhezustand nur gedimmt
+bool settingsVisible = false;
+bool macrosVisible = false;
 
 // Bogen ohne Hintergrund und Knopf, nur der farbige Indikator
 lv_obj_t *createArc(lv_obj_t *parent, int size, int width, lv_color_t color, int length) {
@@ -172,9 +177,40 @@ bool startGif() {
   return false;
 }
 
+bool catWanted() {
+  return settings::get().saverMotif == settings::SaverMotif::Cat && pet::available();
+}
+
+// Startbildschirm: die Katze (immer an) oder das Overlay mit grossem Symbol
+void showHome() {
+  if (catWanted()) {
+    lv_obj_add_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+    if (!catShown) {
+      catShown = true;
+      pet::show();
+    }
+  } else {
+    if (catShown) {
+      catShown = false;
+      pet::hide();
+    }
+    lv_obj_clear_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+// Startbildschirm verdecken (Einstellungs-/Makro-Seite, Bildschirmschoner)
+void hideHome() {
+  lv_obj_add_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+  if (catShown) {
+    catShown = false;
+    pet::hide();
+  }
+}
+
+// Bildschirmschoner mit GIFs bzw. Ringen (nicht bei der Katze, die ist immer an)
 void startSaver() {
   saverActive = true;
-  lv_obj_add_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+  hideHome();
   lv_obj_clear_flag(saver, LV_OBJ_FLAG_HIDDEN);
 
   if (startGif()) {
@@ -196,6 +232,7 @@ void startSaver() {
   }
 }
 
+// Bildschirmschoner beenden; der Aufrufer entscheidet, was danach sichtbar ist
 void stopSaver() {
   saverActive = false;
   if (gifObj) {
@@ -206,22 +243,42 @@ void stopSaver() {
     lv_anim_del(saverArcs[i], rotateArc);
   }
   lv_obj_add_flag(saver, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_clear_flag(overlay, LV_OBJ_FLAG_HIDDEN);
 }
 
-// Overlay anzeigen und Inaktivitaets-Timer neu starten
+// Ruhezustand: Display aus (Animation gestoppt) oder nur gedimmt (alles laeuft weiter)
+void enterSleep() {
+  sleeping = true;
+  dimmed = settings::get().sleepDim;
+  if (dimmed) {
+    display::setBrightness(settings::dimBrightness());
+    return;
+  }
+  if (saverActive) stopSaver();
+  display::setBrightness(0);
+}
+
+void leaveSleep() {
+  if (!sleeping) return;
+  sleeping = false;
+  dimmed = false;
+  display::setBrightness(settings::get().brightness);
+}
+
+// Overlay bzw. Katzen-Info anzeigen und Inaktivitaets-Timer neu starten.
+// Mit der Katze erscheint nur eine kleine Info oben, sie selbst bleibt sichtbar.
 void show(const char *symbol, const char *text, lv_color_t markColor) {
   lastActivity = millis();
-  if (saverActive) {
-    stopSaver();
-  }
-  if (sleeping) {
-    sleeping = false;
-    display::setBrightness(settings::get().brightness);
-  }
+  leaveSleep();
+  if (saverActive) stopSaver();
+  if (!settingsVisible && !macrosVisible) showHome();
   lv_label_set_text(icon, symbol);
   lv_label_set_text(caption, text);
   lv_obj_set_style_arc_color(mark, markColor, LV_PART_INDICATOR);
+  pet::setDots(static_cast<int>(currentMode), modeColor());
+  if (catShown) {
+    pet::poke();
+    pet::info(symbol, text, markColor);
+  }
 }
 
 // ---------- Einstellungsseite ----------
@@ -243,7 +300,6 @@ lv_obj_t *setHint;
 lv_obj_t *setTrack;
 lv_obj_t *setGauge;
 lv_obj_t *setDots[MAX_SETTING_DOTS];
-bool settingsVisible = false;
 int selected = 0;
 bool editing = false;
 uint32_t lastSettingsRefresh = 0;
@@ -364,7 +420,6 @@ lv_obj_t *macroName;
 lv_obj_t *macroHint;
 int macroCount = 0;
 int macroSelected = 0;
-bool macrosVisible = false;
 uint32_t macroFeedbackAt = 0;  // 0 = keine Rueckmeldung sichtbar
 
 // Tasten und Texte (neu) anlegen, z. B. nachdem die App die Makros geaendert hat
@@ -434,6 +489,7 @@ void begin() {
 
   buildOverlay(screen);
   buildSaver(screen);
+  if (!pet::begin(screen)) out::printf("Haustier: kein Speicher fuer das Bild\n");
   buildSettings(screen);
   buildMacros(screen);
   setMode(Mode::Volume);
@@ -464,20 +520,22 @@ void update() {
     return;  // kein Bildschirmschoner, solange die Einstellungen offen sind
   }
 
+  // Schoner-Motiv geaendert (Menue oder App): Startbildschirm anpassen
+  if (!saverActive && catWanted() != catShown) showHome();
+  // Katze laeuft weiter, ausser das Display ist ganz aus
+  if (catShown && !(sleeping && !dimmed)) pet::update();
   if (sleeping) return;
 
   const uint32_t idle = now - lastActivity;
   const uint32_t sleepDelay = settings::sleepDelayMs();
   if (sleepDelay != 0 && idle >= sleepDelay) {
-    // Ruhezustand: Animation stoppen (spart Rechenzeit) und Beleuchtung aus
-    if (saverActive) stopSaver();
-    sleeping = true;
-    display::setBrightness(0);
+    enterSleep();
     return;
   }
 
+  // Bildschirmschoner nur mit GIFs/Ringen; die Katze ist dauerhaft da
   const uint32_t saverDelay = settings::screensaverDelayMs();
-  if (!saverActive && saverDelay != 0 && idle >= saverDelay) {
+  if (!catShown && !saverActive && saverDelay != 0 && idle >= saverDelay) {
     startSaver();
   }
 }
@@ -491,6 +549,7 @@ bool settingsOpen() {
 }
 
 void openSettings() {
+  leaveSleep();
   if (saverActive) {
     stopSaver();
   }
@@ -498,7 +557,7 @@ void openSettings() {
   editing = false;
   lastActivity = millis();
   refreshSettings();
-  lv_obj_add_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+  hideHome();
   lv_obj_clear_flag(settingsPage, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -506,8 +565,7 @@ void closeSettings() {
   endEditing();
   settingsVisible = false;
   lv_obj_add_flag(settingsPage, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_clear_flag(overlay, LV_OBJ_FLAG_HIDDEN);
-  wake();
+  wake();  // zeigt den Startbildschirm
 }
 
 void keepAlive() {
@@ -547,6 +605,7 @@ bool macrosOpen() {
 }
 
 void openMacros() {
+  leaveSleep();
   if (saverActive) {
     stopSaver();
   }
@@ -554,15 +613,14 @@ void openMacros() {
   macroFeedbackAt = 0;
   lastActivity = millis();
   refreshMacros();
-  lv_obj_add_flag(overlay, LV_OBJ_FLAG_HIDDEN);
+  hideHome();
   lv_obj_clear_flag(macroPage, LV_OBJ_FLAG_HIDDEN);
 }
 
 void closeMacros() {
   macrosVisible = false;
   lv_obj_add_flag(macroPage, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_clear_flag(overlay, LV_OBJ_FLAG_HIDDEN);
-  wake();
+  wake();  // zeigt den Startbildschirm
 }
 
 void macrosRotate(int delta) {
@@ -605,7 +663,20 @@ void macroExecuted(int index) {
 }
 
 bool screensaverActive() {
-  return saverActive || sleeping;
+  if (saverActive || sleeping) return true;
+  // Mit der Katze gibt es keinen Schoner; nach der Schoner-Zeit gilt sie als "ruhend" (LED-Effekt)
+  const uint32_t saverDelay = settings::screensaverDelayMs();
+  return catShown && saverDelay != 0 && millis() - lastActivity >= saverDelay;
+}
+
+bool catVisible() {
+  return catShown && !(sleeping && !dimmed);
+}
+
+void petCat() {
+  lastActivity = millis();
+  leaveSleep();
+  pet::stroke();
 }
 
 void reloadScreensaver() {
@@ -620,6 +691,7 @@ void setMode(Mode mode) {
   updateDots();
   const ModeInfo &info = modeInfo(mode);
   show(info.symbol, info.name, modeColor());
+  if (catShown) pet::react(pet::Reaction::Jump);
 }
 
 void wake() {
@@ -631,14 +703,31 @@ void onRotate(int steps, const char *symbol, const char *text) {
   show(symbol, text, modeColor());
   markRotation = ((markRotation + steps * DEGREES_PER_STEP) % 360 + 360) % 360;
   lv_arc_set_rotation(mark, markRotation);
+  if (!catShown) return;
+  switch (currentMode) {
+    case Mode::Volume:
+      pet::react(steps > 0 ? pet::Reaction::Happy : pet::Reaction::Annoyed);
+      break;
+    case Mode::Scroll: {
+      const int down = settings::get().scrollReverse ? -steps : steps;
+      pet::react(down > 0 ? pet::Reaction::LookDown : pet::Reaction::LookUp);
+      break;
+    }
+    case Mode::Zoom:
+      pet::react(pet::Reaction::Zoom);
+      break;
+  }
+  pet::turn(steps);
 }
 
 void onAction(const char *symbol, const char *text) {
   show(symbol, text, modeColor());
+  if (catShown) pet::react(pet::Reaction::Jump);
 }
 
 void onMute() {
   show(LV_SYMBOL_MUTE, "Stumm", lv_color_hex(settings::get().muteColor));
+  if (catShown) pet::react(pet::Reaction::Mute);
 }
 
 void onTransfer(int percent) {

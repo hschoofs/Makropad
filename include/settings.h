@@ -9,6 +9,10 @@
 // Aenderungen wirken sofort (Helligkeit, LEDs, USB-Laufwerk ...).
 namespace settings {
 
+// Was der Bildschirmschoner zeigt
+enum class SaverMotif : uint8_t { Gifs, Cat };
+constexpr int SAVER_MOTIF_COUNT = 2;
+
 // LEDs im Bildschirmschoner
 enum class LedIdle : uint8_t { Off, Dim, Breathe, Circle };
 constexpr int LED_IDLE_COUNT = 4;
@@ -19,7 +23,9 @@ struct Values {
   uint8_t brightness;   // Display-Helligkeit in Prozent (10..100)
   uint8_t ledLevel;     // LED-Helligkeit in Prozent (0 = aus .. 100)
   uint8_t saverIndex;   // Index in die Liste der Bildschirmschoner-Zeiten
+  SaverMotif saverMotif;  // GIFs (ohne GIFs: Ringe) oder Katze
   uint8_t sleepIndex;   // Index in die Liste der Ruhezustand-Zeiten
+  bool sleepDim;        // im Ruhezustand Display nur dimmen statt ausschalten
   bool scrollReverse;   // Scrollrichtung umkehren
   // --- Farben (0xRRGGBB) ---
   uint32_t modeColors[MODE_COUNT];  // Akzentfarbe je Modus (Display und LEDs)
@@ -40,8 +46,10 @@ void applyAll();
 const Values &get();
 // Bildschirmschoner-Verzoegerung in ms; 0 = nie
 uint32_t screensaverDelayMs();
-// Ruhezustand (Display aus) nach so vielen ms ohne Bedienung; 0 = nie
+// Ruhezustand (Display aus bzw. gedimmt) nach so vielen ms ohne Bedienung; 0 = nie
 uint32_t sleepDelayMs();
+// Display-Helligkeit im gedimmten Ruhezustand (Prozent)
+uint8_t dimBrightness();
 // Akzentfarbe eines Modus (Display)
 uint32_t modeColor(Mode m);
 // Farbe der LEDs im Modus m (feste LED-Farbe oder Modusfarbe)

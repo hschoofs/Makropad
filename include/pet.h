@@ -1,0 +1,44 @@
+#pragma once
+
+#include <lvgl.h>
+
+// Haustier (Katze) als dauerhafter Startbildschirm (Schoner-Motiv "Katze").
+// Die Katze bleibt beim Bedienen sichtbar: Drehen, Klicken usw. zeigen nur eine kleine Info oben
+// und die Katze reagiert darauf. Tippen streichelt sie.
+namespace pet {
+
+// Farbe, in der die LEDs beim Streicheln aufleuchten
+constexpr uint32_t PET_LED_COLOR = 0xFF6FA8;
+
+enum class Reaction : uint8_t {
+  Happy,     // lauter
+  Annoyed,   // leiser
+  LookUp,    // hoch scrollen
+  LookDown,  // runter scrollen
+  Zoom,      // Lupe
+  Mute,      // haelt sich die Ohren zu
+  Jump,      // sonstige Aktionen, Moduswechsel
+};
+
+// Ebene anlegen (versteckt); false, wenn kein Speicher fuer das Bild frei ist
+bool begin(lv_obj_t *screen);
+bool available();
+void show();  // sichtbar machen, Katze wach und sitzend
+void hide();
+// Regelmaessig aufrufen, solange sichtbar (Animation)
+void update();
+
+// Kleine Info oben (blendet nach kurzer Zeit aus)
+void info(const char *symbol, const char *text, lv_color_t color);
+// Modus-Punkte unten
+void setDots(int active, lv_color_t color);
+
+void react(Reaction r);
+// Drehen (Vorzeichen = Richtung): Wollknaeuel rollt mit; schnelles Hin und Her macht schwindelig
+void turn(int steps);
+// Bedienung ohne eigene Reaktion: weckt die Katze bzw. haelt sie wach
+void poke();
+// Streicheln (Tippen)
+void stroke();
+
+}  // namespace pet

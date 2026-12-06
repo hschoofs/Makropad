@@ -36,8 +36,10 @@ export interface DeviceSettings {
   leds: number;
   screensaver_s: number;
   screensaver_options_s: number[];
+  saver_content?: "gifs" | "cat"; // fehlt bei aelterer Firmware
   sleep_s: number;
   sleep_options_s: number[];
+  sleep_dim?: boolean; // Ruhezustand: Display nur dimmen (fehlt bei aelterer Firmware)
   scroll_reverse: boolean;
   // Farben als Zahl 0xRRGGBB
   mode_colors: number[]; // Lautstärke, Scrollen, Zoom

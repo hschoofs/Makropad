@@ -140,9 +140,10 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 - Zeilen, die nicht mit `{` beginnen, sind Protokollausgaben (Konsole der App)
 - Befehle: `info`, `ping`, `get_settings`, `set_settings`, `get_macros`, `set_macros`, `run_macro`,
   `list_gifs`, `set_gif`, `delete`, `upload_begin` / `upload_chunk` (Base64) / `upload_end`, `read` (Datei in Teilen)
-- Einstellungen (`get_settings` / `set_settings`): `brightness`, `leds`, `screensaver_s`, `sleep_s`, `scroll_reverse`,
+- Einstellungen (`get_settings` / `set_settings`): `brightness`, `leds`, `screensaver_s`, `sleep_s`, `sleep_dim` (Display nur dimmen), `scroll_reverse`,
   Farben als Zahl 0xRRGGBB: `mode_colors` (Lautstärke, Scrollen, Zoom), `led_fixed` + `led_color`, `mute_color`, `macro_color`;
-  LEDs: `led_flash_ms` (Dauer des Aufleuchtens), `led_ambient` (Grundlicht 0–3), `led_idle` (Schoner: aus/gedimmt/atmen/kreisen);
+  LEDs: `led_flash_ms` (Dauer des Aufleuchtens), `led_ambient` (Grundlicht 0–3), `led_idle` (Schoner: aus/gedimmt/atmen/kreisen),
+  `saver_content` (`gifs` oder `cat`);
   nur lesend: `*_options_*`, `led_palette` (am Gerät wählbare Farben)
 - Später (Live): `live` mit `volume`, `muted`, `app`
 - Die App gilt als verbunden, solange innerhalb von 5 s eine Nachricht kommt (`ping` alle 2 s);
@@ -180,6 +181,43 @@ Voraussetzung für die App: Rust + Node.js auf dem Entwicklungs-PC (Installation
 - ✅ LED-Ring einstellen (Gerätemenü + App): LED-Farbe (Modusfarbe oder feste Farbe), Dauer des Aufleuchtens,
   Grundlicht, Effekt im Bildschirmschoner (aus/gedimmt/atmen/kreisen); in der App zusätzlich eigene Farben für
   Modi, Stumm und Makros. Gerätemenü neu sortiert (Display, LEDs, Scrollrichtung, USB-Laufwerk zuletzt).
+- Haustier: siehe Abschnitt „Haustier“
+- Encoder-Knopf belegen: pro Modus einstellen, was Klick (und evtl. Doppelklick/Langdruck) tun, z. B. im
+  Lautstärke-Modus Mikrofon stummschalten statt Ton stumm, oder ein beliebiges Makro. Einstellbar in der App,
+  Auswahl der wichtigsten Aktionen auch im Gerätemenü. Mikrofon-Stumm vorher prüfen: Windows 11 kennt
+  Win+Alt+K (Anrufe/Teams); alternativ die HID-Taste „Mikrofon stumm“ (Generic Desktop 0xA9), falls Windows sie
+  unterstützt. Das Display bzw. die Katze zeigt die gewählte Aktion an (eigenes Symbol, eigene Farbe).
+
+## Haustier
+
+Eine animierte Pixel-Art-Katze (eigenes Design) als **Schoner-Motiv** neben GIFs und Ringen. Gewählt ist sie
+kein Schoner mehr, sondern **immer** der Startbildschirm (auch nach Einstellungen/Makros) und bleibt beim Bedienen sichtbar: Drehen, Klick usw. funktionieren normal, statt der
+großen Anzeige erscheint nur eine **kleine Info** (Modus-Symbol, Richtung/Aktion) am Rand. Wischgesten bleiben
+wie gehabt (Modus, Einstellungen, Makros).
+
+- **Reaktionen auf die Bedienung:** Lauter → wippt/tanzt, Leiser → Ohren anlegen, Stumm → Ohren zuhalten,
+  Scrollen → folgt mit den Augen, Zoom → Lupe, Makro → kleiner Sprung. Wird oft schnell hin und her gedreht,
+  wird ihr schwindelig (Spiralaugen, Sternchen, torkelt kurz). Beim Drehen jagt sie einem Wollknäuel nach
+  (Spielen passiert nebenbei). Später mit Live-Betrieb: tanzt, wenn Musik läuft.
+- **Interaktion per Touch:** Antippen = streicheln (schnurrt, Herzen, LEDs pulsieren rosa),
+  lang drücken = Leckerli geben.
+- **Pflege sanft:** stirbt nie, wird nie richtig traurig. Stimmung sinkt langsam und steigt durch Streicheln,
+  Spielen, Füttern; gut gelaunt mehr Tricks, gelangweilt liegt sie herum. Leckerlis verdient man durch Benutzung
+  (z. B. eins pro 100 Lautstärke-Schritte). Später optional ein Tamagotchi-Modus mit echtem Hunger.
+- **Zufällige Ereignisse:** häufig gähnen, strecken, niesen, putzen, Schwanz jagen, einschlafen; selten Schmetterling
+  oder Vogel, findet etwas (Socke, Knäuel). Mit Uhrzeit (vom PC über die App): abends müde, nachts schläft sie;
+  besondere Tage (Weihnachtsmütze, Halloween, Geburtstag).
+- **Fortschritt:** Zubehör (Schleife, Brille …) für Meilensteine; in der App Name, Tierart, Statistik.
+- **Grafik:** „Finn“, nach einem Foto als Pixel-Art (64×64, 3-fach vergrößert). Animationen mit PixelLab erzeugt
+  (`assets/pet/`, Übersicht in `assets/pet/README.md`), umgewandelt mit `tools/make_finn_sprites.py`.
+  Herzen, Sterne und „Z“ aus `tools/make_cat_sprites.py` (dort auch die erste, gezeichnete Test-Katze). Weitere Tiere später.
+
+Reihenfolge:
+1. Sprites (Katze: sitzen, blinzeln, gähnen, schlafen, Reaktionen), Schoner-Motiv „Katze“
+   (dann dauerhaft der Startbildschirm, kein Schoner mehr), kleine Modus-Info beim Bedienen, Reaktionen auf die Bedienung, Schwindel, Streicheln
+2. Putzen und Laufen, Stimmung + Leckerlis (in NVS gespeichert), Füttern, zufällige Ereignisse
+3. Uhrzeit/Datum von der App (Tageszeit, besondere Tage), Zubehör, App-Seite (Name, Statistik)
+4. Später: Tamagotchi-Modus, weitere Tiere, eigene Sprite-Sheets per App hochladen
 
 ## Arbeitsweise
 

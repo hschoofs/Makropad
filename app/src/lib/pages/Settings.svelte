@@ -143,7 +143,11 @@
           <div class="row-icon"><Icon name="play" size={16} /></div>
           <div class="row-text">
             <span class="row-name">Bildschirmschoner</span>
-            <span class="hint">GIFs bzw. Ringe nach dieser Zeit ohne Bedienung</span>
+            <span class="hint">
+              {settings.saver_content === "cat"
+                ? "Mit der Katze: nur der LED-Effekt nach dieser Zeit"
+                : "Startet nach dieser Zeit ohne Bedienung"}
+            </span>
           </div>
           <select
             class="input select"
@@ -155,11 +159,30 @@
             {/each}
           </select>
         </div>
+        {#if settings.saver_content}
+          <div class="row">
+            <div class="row-icon"><Icon name="home" size={18} /></div>
+            <div class="row-text">
+              <span class="row-name">Schoner-Motiv</span>
+              <span class="hint">
+                {settings.saver_content === "cat"
+                  ? "Immer zu sehen, auch beim Bedienen; Tippen streichelt sie"
+                  : "Ohne GIFs auf dem Gerät: Ringe"}
+              </span>
+            </div>
+            <div class="segmented" role="group" aria-label="Schoner-Motiv">
+              <button class:on={settings.saver_content === "gifs"} onclick={() => change("saver_content", "gifs")}>GIFs</button>
+              <button class:on={settings.saver_content === "cat"} onclick={() => change("saver_content", "cat")}>Katze</button>
+            </div>
+          </div>
+        {/if}
         <div class="row">
           <div class="row-icon"><Icon name="power" size={18} /></div>
           <div class="row-text">
             <span class="row-name">Ruhezustand</span>
-            <span class="hint">Display und LEDs aus nach dieser Zeit ohne Bedienung</span>
+            <span class="hint">
+              {settings.sleep_dim ? "Display gedimmt" : "Display aus"}, LEDs aus nach dieser Zeit ohne Bedienung
+            </span>
           </div>
           <select class="input select" value={settings.sleep_s} onchange={(e) => change("sleep_s", +e.currentTarget.value)}>
             {#each settings.sleep_options_s as s (s)}
@@ -167,6 +190,19 @@
             {/each}
           </select>
         </div>
+        {#if settings.sleep_dim !== undefined}
+          <div class="row">
+            <div class="row-icon"><Icon name="eye_close" size={18} /></div>
+            <div class="row-text">
+              <span class="row-name">Im Ruhezustand</span>
+              <span class="hint">Gedimmt: die Katze bzw. das GIF bleibt schwach sichtbar</span>
+            </div>
+            <div class="segmented" role="group" aria-label="Display im Ruhezustand">
+              <button class:on={!settings.sleep_dim} onclick={() => change("sleep_dim", false)}>Display aus</button>
+              <button class:on={settings.sleep_dim} onclick={() => change("sleep_dim", true)}>Gedimmt</button>
+            </div>
+          </div>
+        {/if}
       </section>
 
       <section class="card">

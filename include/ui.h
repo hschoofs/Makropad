@@ -8,9 +8,13 @@ namespace ui {
 void begin();
 // Regelmaessig in loop() aufrufen (LVGL + Inaktivitaets-Timer)
 void update();
-// true im Bildschirmschoner und im Ruhezustand (Beruehrung weckt dann nur auf)
+// true im Bildschirmschoner und im Ruhezustand (Beruehrung weckt dann nur auf);
+// mit der Katze nach der Schoner-Zeit ohne Bedienung (nur fuer den LED-Effekt)
 bool screensaverActive();
 bool isSleeping();
+// Katze ist der Startbildschirm und zu sehen: Bedienung laesst sie sichtbar, Tippen streichelt sie
+bool catVisible();
+void petCat();
 // Laeuft der Bildschirmschoner, mit aktueller GIF-Liste neu starten (nach Aenderung am Laufwerk)
 void reloadScreensaver();
 

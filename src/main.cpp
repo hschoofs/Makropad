@@ -12,6 +12,7 @@
 #include "applink.h"
 #include "macros.h"
 #include "mode.h"
+#include "pet.h"
 #include "pins.h"
 #include "settings.h"
 #include "storage.h"
@@ -227,8 +228,15 @@ static void handleGesture(touch::Gesture g) {
     return;
   }
 
-  // Im Bildschirmschoner weckt jede Beruehrung nur auf
-  if (ui::screensaverActive()) {
+  // Katze: Tippen streichelt sie, Wischen funktioniert wie gewohnt (sie bleibt sichtbar)
+  if (ui::catVisible()) {
+    if (g == touch::Gesture::Tap) {
+      ui::petCat();
+      leds::onColor(pet::PET_LED_COLOR);
+      return;
+    }
+  } else if (ui::screensaverActive()) {
+    // Im Bildschirmschoner weckt jede Beruehrung nur auf
     ui::wake();
     return;
   }
