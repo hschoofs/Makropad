@@ -18,6 +18,11 @@ constexpr int SCALE = 3;
 constexpr int CANVAS = background::SIZE;    // 80 logische Pixel
 constexpr int IMG_SIZE = CANVAS * SCALE;     // 240 px
 constexpr lv_opa_t SLEEP_DARKEN = 110;       // schlaeft Finn, wird der Hintergrund dunkler
+// Schatten unter Finn (nur mit Hintergrund): flache Ellipse unter den Pfoten, relativ zu Finns Ecke
+constexpr int SHADOW_CX = 28;
+constexpr int SHADOW_CY = 62;
+constexpr int SHADOW_RX = 24;
+constexpr int SHADOW_RY = 4;
 
 constexpr uint32_t TICK_MS = 30;             // so oft wird geprueft, ob sich das Bild aendert
 constexpr uint32_t SLEEP_AFTER_MS = 60000;   // ohne Beachtung schlaeft Finn ein
@@ -52,6 +57,7 @@ int opCount = 0;
 Op drawn[MAX_OPS];
 int drawnCount = -1;  // -1 = neu zeichnen erzwingen
 bool drawnDark = false;
+uint32_t lookRevision = 0;  // Stand von background::revision(), fuer den Finns Farben berechnet sind
 // Finns Position in der Leinwand (vom Hintergrund vorgegeben)
 int finnX = background::FINN_DEFAULT;
 int finnY = background::FINN_DEFAULT;
@@ -233,6 +239,38 @@ void build(uint32_t now) {
 }
 
 // ---------- Zeichnen ----------
+// Finns Farben passend zum Licht des Hintergrunds einfaerben
+void applyTint() {
+  const uint8_t pct = background::tintPercent();
+  const lv_color_t tint = lv_color_hex(background::tintColor());
+  for (int i = 0; i < FINN_PALETTE_SIZE; ++i) {
+    const lv_color_t c = lv_color_hex(FINN_PALETTE[i]);
+    finnColors[i] = pct ? lv_color_mix(tint, c, pct * 255 / 100).full : c.full;
+  }
+}
+
+// Weicher Schatten: innen volle Staerke, zum Rand hin schwaecher
+void drawShadow() {
+  const int pct = background::shadowPercent();
+  if (!pct) return;
+  const int cx = finnX + SHADOW_CX;
+  const int cy = finnY + SHADOW_CY;
+  for (int y = cy - SHADOW_RY; y <= cy + SHADOW_RY; ++y) {
+    if (y < 0 || y >= CANVAS) continue;
+    for (int x = cx - SHADOW_RX; x <= cx + SHADOW_RX; ++x) {
+      if (x < 0 || x >= CANVAS) continue;
+      const float dx = (float)(x - cx) / SHADOW_RX;
+      const float dy = (float)(y - cy) / SHADOW_RY;
+      const float d = dx * dx + dy * dy;
+      if (d > 1.0f) continue;
+      const int strength = d < 0.45f ? pct : (d < 0.75f ? pct * 2 / 3 : pct / 3);
+      lv_color_t c;
+      c.full = canvas[y][x];
+      canvas[y][x] = lv_color_mix(lv_color_black(), c, strength * 255 / 100).full;
+    }
+  }
+}
+
 void render(bool dark) {
   if (background::active()) {
     const uint16_t *bg = background::pixels();
@@ -245,6 +283,7 @@ void render(bool dark) {
     } else {
       memcpy(canvas, bg, sizeof(canvas));
     }
+    drawShadow();
   } else {
     memset(canvas, 0, sizeof(canvas));
   }
@@ -293,6 +332,10 @@ void frame(uint32_t now, bool force) {
   if (!force && now - lastTick < TICK_MS) return;
   lastTick = now;
   const bool bgChanged = background::update(now);
+  if (background::revision() != lookRevision) {
+    lookRevision = background::revision();
+    applyTint();
+  }
   if (background::finnX() != finnX || background::finnY() != finnY) {
     finnX = background::finnX();
     finnY = background::finnY();
@@ -336,7 +379,7 @@ namespace pet {
 bool begin(lv_obj_t *screen) {
   pixels = static_cast<uint16_t *>(heap_caps_malloc(IMG_SIZE * IMG_SIZE * sizeof(uint16_t), MALLOC_CAP_SPIRAM));
   if (!pixels) return false;
-  for (int i = 0; i < FINN_PALETTE_SIZE; ++i) finnColors[i] = rgb565(FINN_PALETTE[i]);
+  applyTint();
   for (int i = 0; i < CAT_PALETTE_SIZE; ++i) effectColors[i] = rgb565(CAT_PALETTE[i]);
 
   layer = lv_obj_create(screen);

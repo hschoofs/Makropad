@@ -1,11 +1,11 @@
 """Laesst auf einem fertigen Hintergrund (80x80 PNG, z. B. von PixelLab) Schnee fallen.
 
 Aufruf:
-  python tools/make_snow_background.py BILD NAME [--finn-x N] [--finn-y N]
+  python tools/make_snow_background.py BILD NAME [--finn-x N] [--finn-y N] [--shadow P] [--tint RRGGBB,P]
 
   BILD     80x80 PNG (Standbild ohne Schnee in der Luft)
   NAME     Name des Hintergrunds, z. B. winter
-  --finn-x, --finn-y  Finns linke obere Ecke (logische Pixel 0..16, Standard 8 = Mitte); steht als Kommentar im GIF
+  --finn-x, --finn-y, --shadow, --tint  Finns Position und Aussehen, wie bei make_background.py
 
 Ausgabe in assets/backgrounds/ wie bei make_background.py:
   NAME_80.png, NAME/frame_NN.png, NAME.gif (Geraet, Ordner backgrounds/), NAME_preview.gif (mit Finn)
@@ -22,7 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_finn_sprites  # noqa: E402
-from make_background import N, OUT_DIR, preview, write_gif, write_png  # noqa: E402
+from make_background import N, OUT_DIR, add_look_args, look_from_args, preview, write_gif, write_png  # noqa: E402
 
 FRAMES = 80     # Bilder pro Schleife
 FRAME_CS = 10   # 100 ms pro Bild -> 8 s Schleife
@@ -79,10 +79,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("image")
     ap.add_argument("name")
-    ap.add_argument("--finn-x", type=int, default=8)
-    ap.add_argument("--finn-y", type=int, default=8)
+    add_look_args(ap)
     args = ap.parse_args()
-    assert 0 <= args.finn_x <= 16 and 0 <= args.finn_y <= 16, "Finn muss ganz im Bild liegen (0..16)"
+    comment, look = look_from_args(args)
 
     img = read_bg(args.image)
     frames = animate(img)
@@ -95,9 +94,8 @@ def main():
     for i, f in enumerate(frames):
         write_png(os.path.join(folder, f"frame_{i:02d}.png"), f)
     write_png(os.path.join(OUT_DIR, f"{args.name}_80.png"), img)
-    write_gif(os.path.join(OUT_DIR, f"{args.name}.gif"), frames, FRAME_CS,
-              comment=f"makropad finn_x={args.finn_x} finn_y={args.finn_y}")
-    write_gif(os.path.join(OUT_DIR, f"{args.name}_preview.gif"), preview(frames, args.finn_x, args.finn_y), FRAME_CS)
+    write_gif(os.path.join(OUT_DIR, f"{args.name}.gif"), frames, FRAME_CS, comment=comment)
+    write_gif(os.path.join(OUT_DIR, f"{args.name}_preview.gif"), preview(frames, **look), FRAME_CS)
     colors = len({p for f in frames for row in f for p in row})
     print(f"{args.name}: {sum(l[0] for l in LAYERS)} Flocken, {colors} Farben, {len(frames)} Bilder "
           f"({FRAMES * FRAME_CS / 100:.1f} s Schleife)")

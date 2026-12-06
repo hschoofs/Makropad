@@ -18,6 +18,7 @@ namespace {
 
 constexpr uint32_t MIN_FRAME_MS = 50;      // schneller muss ein Hintergrund nicht laufen
 constexpr uint32_t DEFAULT_FRAME_MS = 150;  // GIF ohne Zeitangabe
+constexpr int DEFAULT_SHADOW = 40;          // Prozent
 
 std::vector<String> files;
 String wanted;            // gewaehlte Datei ("" = keiner)
@@ -30,6 +31,10 @@ bool animated = false;  // mehr als ein Bild
 uint32_t nextFrameAt = 0;
 int posX = background::FINN_DEFAULT;
 int posY = background::FINN_DEFAULT;
+int shadow = DEFAULT_SHADOW;
+uint32_t tint = 0;
+int tintPct = 0;
+uint32_t rev = 0;
 
 bool isGif(const String &name) {
   if (name.startsWith("._") || name.startsWith(".")) return false;  // macOS-Begleitdateien
@@ -43,6 +48,7 @@ String dirPath() {
 }
 
 void unload() {
+  if (gif || data) ++rev;
   if (gif) gd_close_gif(gif);
   gif = nullptr;
   free(data);
@@ -61,9 +67,19 @@ size_t skipSubBlocks(const uint8_t *d, size_t n, size_t p, String *text) {
   return p + 1;
 }
 
-// GIF durchgehen: Anzahl der Bilder und Finns Position aus einem Kommentar ("finn_x=12 finn_y=8")
+// Zahl hinter "key=" im Kommentar; -1, wenn nicht vorhanden
+long keyValue(const String &text, const char *key) {
+  const int i = text.indexOf(key);
+  if (i < 0) return -1;
+  return strtol(text.c_str() + i + strlen(key), nullptr, 10);
+}
+
+// GIF durchgehen: Anzahl der Bilder und Finns Aussehen aus einem Kommentar (siehe background.h)
 int parseInfo(const uint8_t *d, size_t n) {
   posX = posY = background::FINN_DEFAULT;
+  shadow = DEFAULT_SHADOW;
+  tint = 0;
+  tintPct = 0;
   if (n < 13) return 0;
   size_t p = 13;
   if (d[10] & 0x80) p += 3 * (1 << ((d[10] & 7) + 1));  // globale Farbtabelle
@@ -75,10 +91,18 @@ int parseInfo(const uint8_t *d, size_t n) {
       String text;
       p = skipSubBlocks(d, n, p, label == 0xFE ? &text : nullptr);
       if (label != 0xFE) continue;
-      const int ix = text.indexOf("finn_x=");
-      const int iy = text.indexOf("finn_y=");
-      if (ix >= 0) posX = constrain(text.substring(ix + 7).toInt(), 0, background::SIZE - FINN_SIZE);
-      if (iy >= 0) posY = constrain(text.substring(iy + 7).toInt(), 0, background::SIZE - FINN_SIZE);
+      const long x = keyValue(text, "finn_x=");
+      const long y = keyValue(text, "finn_y=");
+      const long s = keyValue(text, "shadow=");
+      if (x >= 0) posX = constrain(x, 0, background::SIZE - FINN_SIZE);
+      if (y >= 0) posY = constrain(y, 0, background::SIZE - FINN_SIZE);
+      if (s >= 0) shadow = constrain(s, 0, 100);
+      const int t = text.indexOf("tint=");
+      if (t >= 0) {
+        char *end = nullptr;
+        tint = strtoul(text.c_str() + t + 5, &end, 16) & 0xFFFFFF;
+        tintPct = (end && *end == ',') ? constrain(atoi(end + 1), 0, 100) : 0;
+      }
     } else if (type == 0x2C && p + 9 <= n) {  // Bild
       const uint8_t flags = d[p + 8];
       p += 9;
@@ -146,7 +170,9 @@ bool load(uint32_t now) {
     unload();
     return false;
   }
-  out::printf("Hintergrund %s geladen (Finn bei %d,%d)\n", wanted.c_str(), posX, posY);
+  ++rev;
+  out::printf("Hintergrund %s geladen (Finn bei %d,%d, Schatten %d %%, Farbe %06lX %d %%)\n", wanted.c_str(), posX,
+              posY, shadow, (unsigned long)tint, tintPct);
   return true;
 }
 
@@ -218,6 +244,22 @@ int finnX() {
 
 int finnY() {
   return gif ? posY : FINN_DEFAULT;
+}
+
+uint8_t shadowPercent() {
+  return gif ? shadow : 0;
+}
+
+uint32_t tintColor() {
+  return tint;
+}
+
+uint8_t tintPercent() {
+  return gif ? tintPct : 0;
+}
+
+uint32_t revision() {
+  return rev;
 }
 
 bool validName(const char *name) {

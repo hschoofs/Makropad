@@ -4,15 +4,25 @@ Pixel-Art 80×80 (auf dem Gerät 3-fach vergrößert = ganzes Display, gleiche P
 Originalfotos liegen in `source/` (nicht im Repository, siehe .gitignore).
 
 **Auf dem Gerät:** die Datei `NAME.gif` auf das USB-Laufwerk in den Ordner `backgrounds/` kopieren, dann
-Einstellungen → Hintergrund wählen (wirkt beim Schoner-Motiv „Katze“). Finns Position steht als Kommentar im GIF
-(`finn_x=12 finn_y=8`); ohne Kommentar sitzt Finn in der Mitte.
+Einstellungen → Hintergrund wählen (wirkt beim Schoner-Motiv „Katze“).
+
+**Finns Aussehen pro Hintergrund** steht als Kommentar im GIF, die Werkzeuge schreiben ihn
+(`--finn-x`, `--finn-y`, `--shadow`, `--tint`), die Vorschau zeigt Finn genauso wie das Gerät:
+
+| Schlüssel | Bedeutung | ohne Angabe |
+|---|---|---|
+| `finn_x`, `finn_y` | Finns linke obere Ecke (logische Pixel 0..16) | 8, 8 (Mitte) |
+| `shadow` | weicher Schatten unter Finn, Abdunkelung in Prozent | 40 |
+| `tint` | Finn im Licht der Szene einfärben: `RRGGBB,Prozent` | keine |
+
+## Weihnachtsbaum (`christmas`)
 
 Erzeugt mit `tools/make_background.py` aus dem Foto: Ausschnitt → 80×80 → Palette → Rauschen entfernen.
 Lichterketten-Punkte werden zu einzelnen Lämpchen, die jeweils mit eigenem Takt langsam aufleuchten und fast ganz verlöschen
-(helle Lämpchen mit leichtem Schein auf die Zweige).
+(helle Lämpchen mit leichtem Schein auf die Zweige). Finn leicht warm eingefärbt (Lampenlicht).
 
 ```
-python tools/make_background.py assets/backgrounds/source/christmas_source.jpg christmas 464 705 220 --finn-x 12
+python tools/make_background.py assets/backgrounds/source/christmas_source.jpg christmas 464 705 220 --finn-x 12 --tint FFB060,8
 ```
 
 | Datei | Inhalt |
@@ -26,10 +36,10 @@ python tools/make_background.py assets/backgrounds/source/christmas_source.jpg c
 
 Winterabend zur blauen Stunde: Blockhütte mit warm leuchtendem Fenster, verschneite Tannen, Schnee in kühlen
 Blautönen (damit Finns weißes Fell absticht). Standbild mit PixelLab erzeugt (`create_image_pixflux`, 80×80),
-Schneefall berechnet:
+Schneefall berechnet. Finn leicht bläulich eingefärbt (Abendlicht):
 
 ```
-python tools/make_snow_background.py assets/backgrounds/winter_80.png winter --finn-x 16
+python tools/make_snow_background.py assets/backgrounds/winter_80.png winter --finn-x 16 --tint 5070C0,12
 ```
 
 | Datei | Inhalt |

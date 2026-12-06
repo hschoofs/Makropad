@@ -1,14 +1,17 @@
 """Macht aus einem Foto einen animierten Pixel-Art-Hintergrund fuer Finn (80x80, Lichterkette funkelt).
 
 Aufruf (Windows; das Foto wird mit dem in Windows eingebauten .NET-Bildmodul gelesen):
-  python tools/make_background.py FOTO NAME X Y GROESSE [--finn-x N] [--finn-y N]
+  python tools/make_background.py FOTO NAME X Y GROESSE [--finn-x N] [--finn-y N] [--shadow P] [--tint RRGGBB,P]
 
   FOTO     Originalbild (liegt in assets/backgrounds/source/, nicht im Repository)
   NAME     Name des Hintergrunds, z. B. christmas
   X Y      linke obere Ecke des quadratischen Ausschnitts im Foto (Pixel)
   GROESSE  Kantenlaenge des Ausschnitts im Foto (Pixel)
-  --finn-x, --finn-y  Finns linke obere Ecke (logische Pixel 0..16, Standard 8 = Mitte). Steht als Kommentar
-           im GIF ("finn_x=12 finn_y=8"); die Firmware setzt Finn dorthin.
+  --finn-x, --finn-y  Finns linke obere Ecke (logische Pixel 0..16, Standard 8 = Mitte)
+  --shadow  Schatten unter Finn in Prozent (Standard 40, 0 = keiner)
+  --tint    Finn im Licht der Szene einfaerben, z. B. 6080C0,15 (Farbe, Prozent)
+  Diese Werte stehen als Kommentar im GIF ("makropad finn_x=12 finn_y=8 shadow=40 tint=..."), die Firmware
+  liest sie beim Laden. Die Vorschau zeigt Finn genauso.
 
 Ausgabe in assets/backgrounds/:
   NAME_80.png             Standbild
@@ -261,11 +264,56 @@ def write_gif(path, frames, delay_cs, comment=None):
         fh.write(data)
 
 
-def preview(frames, finn_x, finn_y):
-    """240x240 mit Finn (3-fach), runde Maske wie auf dem Display"""
+# Schatten unter Finn wie in der Firmware (src/pet.cpp): Ellipse relativ zu Finns Ecke
+SHADOW_CX, SHADOW_CY, SHADOW_RX, SHADOW_RY = 28, 62, 24, 4
+
+
+def add_look_args(ap):
+    ap.add_argument("--finn-x", type=int, default=8)
+    ap.add_argument("--finn-y", type=int, default=8)
+    ap.add_argument("--shadow", type=int, default=40)
+    ap.add_argument("--tint", default=None, help="RRGGBB,Prozent")
+
+
+def look_from_args(args):
+    """-> (Kommentar fuer das GIF, Parameter fuer preview)"""
+    assert 0 <= args.finn_x <= 16 and 0 <= args.finn_y <= 16, "Finn muss ganz im Bild liegen (0..16)"
+    assert 0 <= args.shadow <= 100
+    comment = f"makropad finn_x={args.finn_x} finn_y={args.finn_y} shadow={args.shadow}"
+    tint = None
+    if args.tint:
+        color, pct = args.tint.split(",")
+        rgb = int(color, 16)
+        tint = ((rgb >> 16, (rgb >> 8) & 255, rgb & 255), int(pct))
+        comment += f" tint={color.upper()},{int(pct)}"
+    return comment, dict(finn_x=args.finn_x, finn_y=args.finn_y, shadow=args.shadow, tint=tint)
+
+
+def with_shadow(f, finn_x, finn_y, shadow):
+    if not shadow:
+        return f
+    f = [row[:] for row in f]
+    cx, cy = finn_x + SHADOW_CX, finn_y + SHADOW_CY
+    for y in range(cy - SHADOW_RY, cy + SHADOW_RY + 1):
+        for x in range(cx - SHADOW_RX, cx + SHADOW_RX + 1):
+            if not (0 <= x < N and 0 <= y < N):
+                continue
+            d = ((x - cx) / SHADOW_RX) ** 2 + ((y - cy) / SHADOW_RY) ** 2
+            if d > 1:
+                continue
+            s = shadow if d < 0.45 else (shadow * 2 // 3 if d < 0.75 else shadow // 3)
+            f[y][x] = mix(f[y][x], (0, 0, 0), s / 100)
+    return f
+
+
+def preview(frames, finn_x, finn_y, shadow=40, tint=None):
+    """240x240 mit Finn (3-fach) wie auf dem Display: Schatten, Einfaerbung, runde Maske"""
     finn = read_png(os.path.join(ROOT, "assets", "pet", "finn_64.png"))
+    if tint:
+        finn = [[(*mix(p[:3], tint[0], tint[1] / 100), p[3]) for p in row] for row in finn]
     out = []
     for f in frames:
+        f = with_shadow(f, finn_x, finn_y, shadow)
         rows = []
         for y in range(240):
             row = []
@@ -291,9 +339,9 @@ def main():
     ap.add_argument("x", type=int)
     ap.add_argument("y", type=int)
     ap.add_argument("size", type=int)
-    ap.add_argument("--finn-x", type=int, default=8)
-    ap.add_argument("--finn-y", type=int, default=8)
+    add_look_args(ap)
     args = ap.parse_args()
+    comment, look = look_from_args(args)
 
     w, h, rgb = load_photo(args.photo)
     assert args.x + args.size <= w and args.y + args.size <= h, "Ausschnitt liegt nicht ganz im Foto"
@@ -308,10 +356,8 @@ def main():
     for i, f in enumerate(frames):
         write_png(os.path.join(folder, f"frame_{i:02d}.png"), f)
     write_png(os.path.join(OUT_DIR, f"{args.name}_80.png"), frames[0])
-    assert 0 <= args.finn_x <= 16 and 0 <= args.finn_y <= 16, "Finn muss ganz im Bild liegen (0..16)"
-    write_gif(os.path.join(OUT_DIR, f"{args.name}.gif"), frames, FRAME_CS,
-              comment=f"makropad finn_x={args.finn_x} finn_y={args.finn_y}")
-    write_gif(os.path.join(OUT_DIR, f"{args.name}_preview.gif"), preview(frames, args.finn_x, args.finn_y), FRAME_CS)
+    write_gif(os.path.join(OUT_DIR, f"{args.name}.gif"), frames, FRAME_CS, comment=comment)
+    write_gif(os.path.join(OUT_DIR, f"{args.name}_preview.gif"), preview(frames, **look), FRAME_CS)
     colors = len({p for f in frames for row in f for p in row})
     print(f"{args.name}: {len(lamps)} Laempchen, {colors} Farben, {len(frames)} Bilder "
           f"({FRAMES * FRAME_CS * 10 / 1000:.1f} s Schleife)")

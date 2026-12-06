@@ -187,6 +187,13 @@ Voraussetzung für die App: Rust + Node.js auf dem Entwicklungs-PC (Installation
   Auswahl der wichtigsten Aktionen auch im Gerätemenü. Mikrofon-Stumm vorher prüfen: Windows 11 kennt
   Win+Alt+K (Anrufe/Teams); alternativ die HID-Taste „Mikrofon stumm“ (Generic Desktop 0xA9), falls Windows sie
   unterstützt. Das Display bzw. die Katze zeigt die gewählte Aktion an (eigenes Symbol, eigene Farbe).
+- Grafiken für die Makros (und ggf. das Menü) mit PixelLab erstellen lassen: eigene Pixel-Art-Symbole statt der
+  einfachen LVGL-Symbole, im Stil von Finn (Stilvorlage), einheitliche Größe und Palette, gut lesbar auf dem runden
+  Display. In der App aus einer Symbol-Bibliothek wählbar; ggf. eigene Symbole erzeugen/hochladen.
+- Gerätemenü überarbeiten: zur Zeit viel zu unübersichtlich (12+ Einträge in einer langen Liste). Ideen: in
+  Gruppen gliedern (Display, Finn & Hintergrund, LEDs, Bedienung, System) mit Unterseiten, Selteneres nur in der
+  App, klarere Anzeige (Symbol, Wert, Position in der Liste), einheitliche Bedienung (Drehen wählt, Klick
+  ändert/öffnet, Zurück-Eintrag oder Wischen). Passt zu den neuen Grafiken oben.
 
 ## Haustier
 
@@ -231,10 +238,30 @@ Reihenfolge:
 - **Info-Zeile** bekommt ein dunkles, halbtransparentes Feld, damit sie auf jedem Hintergrund lesbar bleibt.
 - **Inhalte:** mit PixelLab erzeugt oder aus eigenen Fotos (Foto → Pixel-Art → Animation). Originalfotos bleiben
   lokal (`assets/**/source/` ist in .gitignore), nur die fertigen Pixel-Art-Fassungen kommen ins Repository.
-- **Stand:** Firmware fertig (Ebene, Menü „Hintergrund“, Ordner `backgrounds/`, Finn-Position als GIF-Kommentar
-  `finn_x=… finn_y=…`, dunkles Feld hinter der Info, im Schlaf abgedunkelt). Erster Hintergrund: Weihnachtsbaum aus
-  eigenem Foto (`tools/make_background.py`, Lichterkette funkelt). Offen: weitere Hintergründe, App-Bereich,
-  Wechsel nach Tages-/Jahreszeit.
+- **Stand:** Firmware fertig (Ebene, Menü „Hintergrund“, Ordner `backgrounds/`, dunkles Feld hinter der Info, im
+  Schlaf abgedunkelt). Finns Aussehen pro Hintergrund als GIF-Kommentar: Position `finn_x/finn_y`, weicher Schatten
+  unter den Pfoten `shadow`, Einfärbung im Licht der Szene `tint` (Werkzeuge: `--finn-x/--finn-y/--shadow/--tint`).
+  Hintergründe: Weihnachtsbaum aus eigenem Foto (Lichterkette funkelt), Winterabend von PixelLab (Schneefall).
+- **Ablauf für neue Hintergründe aus eigenen Fotos:**
+  1. Zwei Fotos von derselben Stelle auf Katzenhöhe (Handy aufgestützt, knapp über dem Boden): eins **mit** der echten
+     Katze dort, wo Finn sitzen soll (Maßstab und Bodenhöhe), eins **ohne** Katze (daraus wird der Hintergrund).
+  2. Ausschnitt so wählen, dass die echte Katze so groß ist wie Finn (64 von 80 Pixeln) und ihre Pfoten auf Finns
+     Pfotenhöhe liegen → `finn_x/finn_y`.
+  3. Umwandeln mit PixelLab `create_image_pro`: leeres Foto als Inhaltsvorlage (`reference_images`), Finn als
+     Stilvorlage (`style_image`), damit Kontur, Schattierung und Farben zu Finn passen (80×80: 15 Generierungen,
+     9 Varianten). Vergleich mit dem kostenlosen Umrechnen in `tools/make_background.py`.
+  4. Störendes (Kabel, Unordnung) mit `inpaint_image` übermalen (PixelLab ab Tier 1).
+  5. Bewegung möglichst selbst berechnen (Lichter, Schnee, Regen, Sterne, Kerzenflackern): flüssig und kostenlos.
+     KI-Animation (`animate_image`) nur für schwer Berechenbares (Kaminfeuer, Wasser), dann nur den Ausschnitt
+     animieren und ins ruhige Bild einsetzen, damit nicht das ganze Bild flimmert.
+  6. Schatten und Einfärbung in der Vorschau abstimmen, GIF auf das Laufwerk.
+  - Finn selbst wird nicht pro Hintergrund neu animiert: seine 90 Bilder gelten überall.
+- **PixelLab:** für die Fotos einen Monat Tier 1 („Pixel Apprentice“, 12 $/Monat, 2.000 Generierungen); höhere
+  Stufen bringen nur Musik/Geräusche.
+- **Ideen für Hintergründe:** Lieblingsplätze aus der Wohnung (Sofa, Fensterbank mit Regen, Kratzbaum), Kaminabend
+  mit Flackern, Sommerwiese mit Schmetterlingen, Sternennacht.
+- **Offen:** App-Bereich „Hintergründe“ (Vorschau, Hochladen, Löschen, Auswahl; Firmware liefert `background` und
+  `background_options` schon), weitere Hintergründe, Wechsel nach Tages-/Jahreszeit.
 
 ## Arbeitsweise
 
