@@ -11,6 +11,7 @@
 #include "leds.h"
 #include "applink.h"
 #include "background.h"
+#include "buttons.h"
 #include "macros.h"
 #include "mode.h"
 #include "pet.h"
@@ -94,6 +95,70 @@ static void runMacro(int index) {
   out::printf("[%7lu] Makro: %s\n", millis(), macros::get(index).name.c_str());
 }
 
+// Aktion des Encoder-Knopfs (Belegung je Modus, siehe buttons.h)
+static void runAction(uint8_t action) {
+  const unsigned long t = millis();
+  switch (action) {
+    case buttons::NONE:
+      ui::wake();
+      break;
+    case buttons::MUTE:
+      hid::mute();
+      ui::onMute();
+      leds::onMute();
+      out::printf("[%7lu] Stumm umschalten\n", t);
+      break;
+    case buttons::MIC_MUTE:
+      // Windows 11: Stummschalten in Anrufen (Teams & Co.); fuer andere Programme ein Makro belegen
+      hid::combo(macros::WIN | macros::ALT, 0x0E /* K */);
+      ui::onMicMute();
+      leds::onMute();
+      out::printf("[%7lu] Mikrofon umschalten\n", t);
+      break;
+    case buttons::PLAY_PAUSE:
+      hid::playPause();
+      ui::onAction(LV_SYMBOL_PLAY, "Play/Pause");
+      leds::onAction();
+      out::printf("[%7lu] Play/Pause\n", t);
+      break;
+    case buttons::NEXT:
+      hid::nextTrack();
+      ui::onAction(LV_SYMBOL_NEXT, "Weiter");
+      leds::onAction();
+      out::printf("[%7lu] Naechster Titel\n", t);
+      break;
+    case buttons::PREV:
+      hid::prevTrack();
+      ui::onAction(LV_SYMBOL_PREV, "Zurück");
+      leds::onAction();
+      out::printf("[%7lu] Vorheriger Titel\n", t);
+      break;
+    case buttons::ZOOM_RESET:
+      hid::zoomReset();
+      ui::onAction(LV_SYMBOL_REFRESH, "Zoom 100%");
+      leds::onAction();
+      out::printf("[%7lu] Zoom zuruecksetzen\n", t);
+      break;
+    default: {
+      const int index = buttons::macroIndex(action);
+      if (index < 0 || index >= macros::count()) {
+        ui::onAction(LV_SYMBOL_WARNING, "Makro fehlt");
+        break;
+      }
+      const macros::Macro &m = macros::get(index);
+      macros::run(index);
+      ui::onAction(m.symbol, m.name.c_str(), settings::get().macroColor);
+      leds::onColor(settings::get().macroColor);
+      out::printf("[%7lu] Makro (Knopf): %s\n", t, m.name.c_str());
+      break;
+    }
+  }
+}
+
+static void runPress(buttons::Press press) {
+  runAction(settings::buttonAction(mode, press));
+}
+
 static void setMode(Mode m) {
   mode = m;
   ui::setMode(m);
@@ -134,10 +199,8 @@ static void handleRotate(int8_t delta) {
 }
 
 static void handleEvent(const InputEvent &ev) {
-  const unsigned long t = millis();
-
   // Einstellungsseite: Drehen waehlt bzw. aendert, Klick schaltet bzw. bearbeitet.
-  // Doppelklick/Langdruck (Medien) funktionieren weiterhin.
+  // Doppelklick/Langdruck funktionieren weiterhin (Belegung des Modus).
   if (ui::settingsOpen()) {
     ui::keepAlive();
     if (ev.type == InputEventType::Rotate) {
@@ -163,34 +226,19 @@ static void handleEvent(const InputEvent &ev) {
     }
   }
 
+  // Knopf: Aktion laut Belegung des aktuellen Modus
   switch (ev.type) {
     case InputEventType::Rotate:
       handleRotate(ev.delta);
       break;
     case InputEventType::Click:
-      if (mode == Mode::Zoom) {
-        hid::zoomReset();
-        ui::onAction(LV_SYMBOL_REFRESH, "Zoom 100%");
-        leds::onAction();
-        out::printf("[%7lu] Zoom zuruecksetzen\n", t);
-      } else {
-        hid::mute();
-        ui::onMute();
-        leds::onMute();
-        out::printf("[%7lu] Stumm umschalten\n", t);
-      }
+      runPress(buttons::Press::Click);
       break;
     case InputEventType::DoubleClick:
-      hid::playPause();
-      ui::onAction(LV_SYMBOL_PLAY, "Play/Pause");
-      leds::onAction();
-      out::printf("[%7lu] Play/Pause\n", t);
+      runPress(buttons::Press::Double);
       break;
     case InputEventType::LongPress:
-      hid::nextTrack();
-      ui::onAction(LV_SYMBOL_NEXT, "Weiter");
-      leds::onAction();
-      out::printf("[%7lu] Naechster Titel\n", t);
+      runPress(buttons::Press::Long);
       break;
   }
 }

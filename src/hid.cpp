@@ -65,6 +65,10 @@ void nextTrack() {
   tap(CONSUMER_CONTROL_SCAN_NEXT);
 }
 
+void prevTrack() {
+  tap(CONSUMER_CONTROL_SCAN_PREVIOUS);
+}
+
 void scroll(int steps) {
   wheel(-steps);  // runter scrollen = Mausrad negativ
 }

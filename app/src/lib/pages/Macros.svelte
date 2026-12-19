@@ -11,6 +11,8 @@
 
   let macros = $state<Macro[]>([]);
   let savedJson = $state(""); // Stand auf dem Geraet
+  // Index jedes Makros auf dem Geraet (-1 = neu): beim Speichern zieht die Knopf-Belegung mit
+  let origins: number[] = [];
   let symbols = $state<string[]>([]);
   let selected = $state(0);
   let loading = $state(false);
@@ -44,6 +46,7 @@
     try {
       const res = await device.request<{ macros: Macro[]; symbols: string[] }>("get_macros");
       macros = res.macros;
+      origins = res.macros.map((_, i) => i);
       symbols = res.symbols;
       savedJson = JSON.stringify(res.macros);
       selected = Math.min(selected, macros.length - 1);
@@ -59,8 +62,13 @@
     saving = true;
     try {
       const payload = macros.map((m) => ({ ...m, name: m.name.trim() }));
-      await device.request("set_macros", { macros: payload });
+      const remap: number[] = new Array(JSON.parse(savedJson).length).fill(-1);
+      origins.forEach((origin, i) => {
+        if (origin >= 0) remap[origin] = i;
+      });
+      await device.request("set_macros", { macros: payload, remap });
       macros = payload;
+      origins = payload.map((_, i) => i);
       savedJson = JSON.stringify(payload);
       toasts.success("Makros auf dem Makropad gespeichert");
       return true;
@@ -74,6 +82,7 @@
 
   function discard() {
     macros = JSON.parse(savedJson);
+    origins = macros.map((_, i) => i);
     selected = Math.min(selected, macros.length - 1);
   }
 
@@ -88,12 +97,14 @@
 
   function add() {
     macros.push({ name: "Kopieren", symbol: "copy", mods: MOD_CTRL, key: 0x06 });
+    origins.push(-1);
     selected = macros.length - 1;
   }
 
   function remove() {
     if (macros.length <= 1) return;
     macros.splice(selected, 1);
+    origins.splice(selected, 1);
     selected = Math.min(selected, macros.length - 1);
   }
 
@@ -101,6 +112,7 @@
     const target = selected + direction;
     if (target < 0 || target >= macros.length) return;
     [macros[selected], macros[target]] = [macros[target], macros[selected]];
+    [origins[selected], origins[target]] = [origins[target], origins[selected]];
     selected = target;
   }
 </script>

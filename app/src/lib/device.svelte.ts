@@ -52,6 +52,16 @@ export interface DeviceSettings {
   led_flash_options_ms: number[];
   led_ambient: number; // 0 = aus, 1 = schwach, 2 = mittel, 3 = hell
   led_idle: number; // 0 = aus, 1 = gedimmt, 2 = atmen, 3 = kreisen
+  // Encoder-Knopf: je Modus (Lautstärke, Scrollen, Zoom) die Aktion als Kennung, z. B. "mute" oder "macro:2"
+  // (fehlt bei aelterer Firmware)
+  buttons?: ButtonRow[];
+  button_actions?: { id: string; name: string }[]; // feste Aktionen; Makros kommen dazu
+}
+
+export interface ButtonRow {
+  click: string;
+  double: string;
+  long: string;
 }
 
 export interface Macro {

@@ -610,8 +610,18 @@ void onAction(const char *symbol, const char *text) {
   if (catShown) pet::react(pet::Reaction::Jump);
 }
 
+void onAction(const char *symbol, const char *text, uint32_t rgb) {
+  show(symbol, text, lv_color_hex(rgb));
+  if (catShown) pet::react(pet::Reaction::Jump);
+}
+
 void onMute() {
   show(LV_SYMBOL_MUTE, "Stumm", lv_color_hex(settings::get().muteColor));
+  if (catShown) pet::react(pet::Reaction::Mute);
+}
+
+void onMicMute() {
+  show(LV_SYMBOL_MUTE, "Mikrofon", lv_color_hex(settings::get().muteColor));
   if (catShown) pet::react(pet::Reaction::Mute);
 }
 

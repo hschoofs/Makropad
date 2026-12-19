@@ -109,6 +109,8 @@ const char *cmdSetMacros(JsonObjectConst req, JsonObject) {
   if (!req["macros"].is<JsonArrayConst>() || !macros::fromJson(req["macros"].as<JsonArrayConst>(), error)) {
     return error;
   }
+  // Umsortiert/geloescht: Knopf-Belegung zieht mit (remap[alter Index] = neuer Index oder -1)
+  if (req["remap"].is<JsonArrayConst>()) settings::remapMacros(req["remap"].as<JsonArrayConst>());
   ui::reloadMacros();
   return devconfig::save() ? nullptr : "save_failed";
 }

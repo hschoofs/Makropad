@@ -7,6 +7,7 @@
 #include "display.h"
 #include "gifs.h"
 #include "leds.h"
+#include "macros.h"
 #include "applink.h"
 #include "background.h"
 #include "storage.h"
@@ -26,6 +27,9 @@ enum Item {
   LED_AMBIENT,
   LED_IDLE,
   SCROLL_DIRECTION,
+  BTN_CLICK,
+  BTN_DOUBLE,
+  BTN_LONG,
   USB_DRIVE,
   DEVICE_INFO,
   ITEM_COUNT
@@ -42,7 +46,7 @@ struct Group {
 const Item DISPLAY_ITEMS[] = {BRIGHTNESS, SLEEP, SLEEP_DIM};
 const Item MODE_ITEMS[] = {SAVER_MOTIF, BACKGROUND, SCREENSAVER};
 const Item LED_ITEMS[] = {LEDS, LED_COLOR, LED_DURATION, LED_AMBIENT, LED_IDLE};
-const Item INPUT_ITEMS[] = {SCROLL_DIRECTION};
+const Item INPUT_ITEMS[] = {BTN_CLICK, BTN_DOUBLE, BTN_LONG, SCROLL_DIRECTION};
 const Item SYSTEM_ITEMS[] = {USB_DRIVE, DEVICE_INFO};
 #define GROUP(name, symbol, icon, items) {name, symbol, icon, items, sizeof(items) / sizeof(items[0])}
 const Group GROUPS[] = {
@@ -109,7 +113,9 @@ settings::Values values = {
     0,
     settings::LedIdle::Dim,
     "",
+    {},  // Knopf-Belegung: Standard in begin()
 };
+Mode menuMode = Mode::Volume;
 bool unsaved = false;
 Preferences prefs;
 
@@ -158,6 +164,16 @@ int colorChoice() {
     if (PALETTE[i].rgb == values.ledColor) return i + 1;
   }
   return -1;
+}
+
+bool isButton(Item item) {
+  return item == BTN_CLICK || item == BTN_DOUBLE || item == BTN_LONG;
+}
+
+// Belegung, die ein Menue-Eintrag zeigt (Modus, aus dem das Menue geoeffnet wurde)
+uint8_t &buttonSlot(int item) {
+  const int press = item == BTN_CLICK ? 0 : (item == BTN_DOUBLE ? 1 : 2);
+  return values.buttons[static_cast<int>(menuMode)][press];
 }
 
 bool cat() {
@@ -249,6 +265,17 @@ void begin() {
   values.ambientIndex = clampInt(prefs.getUChar("ledambient", values.ambientIndex), 0, LED_AMBIENT_COUNT - 1);
   values.ledIdle = (LedIdle)clampInt(prefs.getUChar("ledidle", (uint8_t)values.ledIdle), 0, LED_IDLE_COUNT - 1);
   prefs.getString("bg", values.background, sizeof(values.background));
+  for (int m = 0; m < MODE_COUNT; ++m) {
+    for (int p = 0; p < buttons::PRESS_COUNT; ++p) {
+      values.buttons[m][p] = buttons::defaultAction(static_cast<Mode>(m), static_cast<buttons::Press>(p));
+    }
+  }
+  uint8_t stored[MODE_COUNT * buttons::PRESS_COUNT];
+  if (prefs.getBytes("buttons", stored, sizeof(stored)) == sizeof(stored)) {
+    for (int i = 0; i < (int)sizeof(stored); ++i) {
+      if (buttons::valid(stored[i])) values.buttons[i / buttons::PRESS_COUNT][i % buttons::PRESS_COUNT] = stored[i];
+    }
+  }
   if (values.background[0] && !background::validName(values.background)) values.background[0] = '\0';
   prefs.end();
 }
@@ -291,6 +318,34 @@ uint8_t ledAmbientShare() {
   return AMBIENT_SHARES[values.ambientIndex];
 }
 
+uint8_t buttonAction(Mode m, buttons::Press p) {
+  return values.buttons[static_cast<int>(m)][static_cast<int>(p)];
+}
+
+void remapMacros(JsonArrayConst newIndex) {
+  bool changed = false;
+  for (auto &row : values.buttons) {
+    for (uint8_t &action : row) {
+      const int old = buttons::macroIndex(action);
+      if (old < 0 || old >= (int)newIndex.size()) continue;
+      const int target = newIndex[old] | -1;
+      const uint8_t next = target >= 0 && target < config::MACRO_MAX ? buttons::MACRO_BASE + target : buttons::NONE;
+      if (next != action) {
+        action = next;
+        changed = true;
+      }
+    }
+  }
+  if (changed) {
+    unsaved = true;
+    save();
+  }
+}
+
+void setMenuMode(Mode m) {
+  menuMode = m;
+}
+
 int count() {
   return ITEM_COUNT;
 }
@@ -309,6 +364,9 @@ const char *name(int item) {
     case LED_AMBIENT: return "Grundlicht";
     case LED_IDLE: return "Im Standby";
     case SCROLL_DIRECTION: return "Scrollrichtung";
+    case BTN_CLICK: return "Klick";
+    case BTN_DOUBLE: return "Doppelklick";
+    case BTN_LONG: return "Lang drücken";
     case USB_DRIVE: return "USB-Laufwerk";
     case DEVICE_INFO: return "Geräteinfo";
   }
@@ -329,6 +387,9 @@ const char *symbol(int item) {
     case LED_AMBIENT: return LV_SYMBOL_EYE_OPEN;
     case LED_IDLE: return LV_SYMBOL_SHUFFLE;
     case SCROLL_DIRECTION: return LV_SYMBOL_UP LV_SYMBOL_DOWN;
+    case BTN_CLICK:
+    case BTN_DOUBLE:
+    case BTN_LONG: return buttons::symbol(buttonSlot(item));
     case USB_DRIVE: return LV_SYMBOL_USB;
     case DEVICE_INFO: return LV_SYMBOL_LIST;
   }
@@ -353,6 +414,9 @@ const char *icon(int item) {
     case LED_AMBIENT: return "orb";
     case LED_IDLE: return "sparkles";
     case SCROLL_DIRECTION: return "updown";
+    case BTN_CLICK:
+    case BTN_DOUBLE:
+    case BTN_LONG: return buttons::icon(buttonSlot(item));  // Symbol der gewaehlten Aktion
     case USB_DRIVE: return "usb";
     case DEVICE_INFO: return "info";
   }
@@ -391,6 +455,9 @@ String valueText(int item) {
     case LED_AMBIENT: return AMBIENT_TEXTS[values.ambientIndex];
     case LED_IDLE: return IDLE_TEXTS[(int)values.ledIdle];
     case SCROLL_DIRECTION: return values.scrollReverse ? "Umgekehrt" : "Normal";
+    case BTN_CLICK:
+    case BTN_DOUBLE:
+    case BTN_LONG: return buttons::name(buttonSlot(item));
     case USB_DRIVE:
       if (applink::appConnected()) return "Gesperrt";
       return storage::driveEnabled() ? "An" : "Aus";
@@ -407,6 +474,9 @@ bool isOn(int item) {
     case LEDS: return values.ledLevel > 0;
     case LED_AMBIENT: return values.ambientIndex > 0;
     case LED_IDLE: return values.ledIdle != LedIdle::Off;
+    case BTN_CLICK:
+    case BTN_DOUBLE:
+    case BTN_LONG: return buttonSlot(item) != buttons::NONE;
     case USB_DRIVE: return storage::driveEnabled();
   }
   return true;
@@ -421,6 +491,12 @@ int valuePercent(int item) {
     case LED_COLOR: return 100;  // voller Ring in der gewaehlten Farbe
     case LED_DURATION: return values.flashIndex * 100 / (FLASH_COUNT - 1);
     case LED_AMBIENT: return values.ambientIndex * 100 / (LED_AMBIENT_COUNT - 1);
+    case BTN_CLICK:
+    case BTN_DOUBLE:
+    case BTN_LONG: {
+      const int n = buttons::optionCount();
+      return max(buttons::optionIndex(buttonSlot(item)), 0) * 100 / max(n - 1, 1);
+    }
   }
   return -1;
 }
@@ -460,6 +536,13 @@ String detailText(int item) {
       return cat() ? "während Finn schläft" : "im Schoner und im Standby";
     case SCROLL_DIRECTION:
       return values.scrollReverse ? "Rechts drehen = hoch" : "Rechts drehen = runter";
+    case BTN_CLICK:
+    case BTN_DOUBLE:
+    case BTN_LONG: {
+      String text = String("im Modus ") + modeInfo(menuMode).name;
+      if (buttonSlot(item) == buttons::MIC_MUTE) text += " (Win+Alt+K)";
+      return text;
+    }
     case USB_DRIVE: {
       if (applink::appConnected()) return "App verbunden";
       char text[48];
@@ -473,6 +556,10 @@ String detailText(int item) {
     }
   }
   return "";
+}
+
+bool detailInList(int item) {
+  return isReadOnly(item) || isToggle(item) || isButton((Item)item);
 }
 
 int32_t valueColor(int item, Mode current) {
@@ -543,6 +630,17 @@ void adjust(int item, int delta) {
       values.ledIdle = (LedIdle)clampInt((int)values.ledIdle + step, 0, LED_IDLE_COUNT - 1);
       leds::previewIdle();
       break;
+    case BTN_CLICK:
+    case BTN_DOUBLE:
+    case BTN_LONG: {
+      // Feste Aktionen, dann die Makros; ein geloeschtes Makro wird beim Drehen ersetzt
+      uint8_t &slot = buttonSlot(item);
+      const int current = buttons::optionIndex(slot);
+      const int next = current < 0 ? 0 : clampInt(current + step, 0, buttons::optionCount() - 1);
+      if (next == current) return;
+      slot = buttons::optionAt(next);
+      break;
+    }
     case BACKGROUND: {
       // 0 = keiner, 1..count = Datei; eine fehlende Datei wird beim Drehen ersetzt
       const int current = backgroundChoice();
@@ -580,6 +678,7 @@ void save() {
   prefs.putUChar("ledambient", values.ambientIndex);
   prefs.putUChar("ledidle", (uint8_t)values.ledIdle);
   prefs.putString("bg", values.background);
+  prefs.putBytes("buttons", values.buttons, sizeof(values.buttons));
   prefs.end();
   unsaved = false;
 }
@@ -611,6 +710,15 @@ void toJson(JsonObject out) {
   out["led_idle"] = (int)values.ledIdle;
   out["background"] = values.background;
   background::listJson(out["background_options"].to<JsonArray>());
+  // Knopf: je Modus {click, double, long} als Kennung ("mute", "macro:2" ...)
+  JsonArray buttonsOut = out["buttons"].to<JsonArray>();
+  for (int m = 0; m < MODE_COUNT; ++m) {
+    JsonObject o = buttonsOut.add<JsonObject>();
+    o["click"] = buttons::id(values.buttons[m][0]);
+    o["double"] = buttons::id(values.buttons[m][1]);
+    o["long"] = buttons::id(values.buttons[m][2]);
+  }
+  buttons::actionsJson(out["button_actions"].to<JsonArray>());
 }
 
 void fromJson(JsonObjectConst in) {
@@ -650,6 +758,16 @@ void fromJson(JsonObjectConst in) {
   if (in["background"].is<const char *>()) {
     const char *name = in["background"].as<const char *>();
     if (!name[0] || background::validName(name)) setBackground(name);
+  }
+  if (in["buttons"].is<JsonArrayConst>()) {
+    JsonArrayConst rows = in["buttons"].as<JsonArrayConst>();
+    static const char *const KEYS[buttons::PRESS_COUNT] = {"click", "double", "long"};
+    for (int m = 0; m < MODE_COUNT && m < (int)rows.size(); ++m) {
+      for (int p = 0; p < buttons::PRESS_COUNT; ++p) {
+        uint8_t action;
+        if (buttons::parse(rows[m][KEYS[p]] | (const char *)nullptr, action)) values.buttons[m][p] = action;
+      }
+    }
   }
   leds::refresh();
   unsaved = true;

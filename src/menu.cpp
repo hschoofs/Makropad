@@ -307,10 +307,10 @@ void refreshList() {
     setHidden(listValue, false);
     lv_label_set_text(listValue, settings::valueText(item).c_str());
     lv_obj_set_style_text_color(listValue, valueColor(item, false), 0);
-    // Schalter und Anzeigen haben keine eigene Seite: ihre Zusatzzeile steht hier.
-    // Werte zeigen sie auf der Wert-Seite (weniger Text in der Liste).
+    // Schalter und Anzeigen haben keine eigene Seite: ihre Zusatzzeile steht hier, ebenso der Modus
+    // bei der Knopf-Belegung. Andere Werte zeigen sie auf der Wert-Seite (weniger Text in der Liste).
     const String detail = settings::detailText(item);
-    const bool showDetail = (settings::isReadOnly(item) || settings::isToggle(item)) && detail.length();
+    const bool showDetail = settings::detailInList(item) && detail.length();
     setHidden(listHint, !showDetail);
     if (showDetail) lv_label_set_text(listHint, detail.c_str());
   }
@@ -372,6 +372,7 @@ void build(lv_obj_t *screen) {
 
 void show(Mode current) {
   currentMode = current;
+  settings::setMenuMode(current);
   showView(View::Ring);
   lv_obj_clear_flag(page, LV_OBJ_FLAG_HIDDEN);
 }

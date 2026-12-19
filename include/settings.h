@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 
+#include "buttons.h"
 #include "mode.h"
 
 // Einstellungen: Werte, Anzeige-Texte, Aenderung und dauerhafte Speicherung (NVS).
@@ -39,6 +40,8 @@ struct Values {
   LedIdle ledIdle;      // LEDs im Standby (und im GIF-Schoner)
   // --- Finn ---
   char background[65];              // Datei im Ordner backgrounds/, leer = kein Hintergrund
+  // --- Encoder-Knopf ---
+  uint8_t buttons[MODE_COUNT][buttons::PRESS_COUNT];  // Aktion je Modus und Druckart (buttons::Action)
 };
 
 // Gespeicherte Werte laden (ohne sie anzuwenden)
@@ -60,6 +63,10 @@ uint32_t ledColor(Mode m);
 uint16_t ledFlashMs();
 // Grundlicht als Anteil 0..255 der LED-Helligkeit; 0 = aus
 uint8_t ledAmbientShare();
+// Aktion des Encoder-Knopfs (buttons::Action)
+uint8_t buttonAction(Mode m, buttons::Press p);
+// Makros wurden neu geordnet/geloescht: newIndex[alt] = neuer Index oder -1 (Belegung zieht mit)
+void remapMacros(JsonArrayConst newIndex);
 
 // ---------- Geraetemenue ----------
 // Die Einstellungen sind in Gruppen geordnet (Ring der Gruppen -> Liste der Eintraege -> Wert aendern).
@@ -70,6 +77,8 @@ const char *groupIcon(int group);     // Pixel-Art-Symbol (Name in icons.h)
 // Eintraege einer Gruppe; ausgeblendet sind die, die gerade nichts bewirken (z. B. Hintergrund bei GIFs)
 int groupSize(int group);
 int groupItem(int group, int index);  // Eintrag (fuer name(), valueText() ...), -1 wenn ungueltig
+// Modus, aus dem das Menue geoeffnet wurde (die Knopf-Belegung gilt fuer ihn)
+void setMenuMode(Mode m);
 
 int count();
 const char *name(int item);
@@ -88,6 +97,8 @@ bool isOn(int item);
 int valuePercent(int item);
 // Zusatzzeile unter dem Wert (z. B. Speicherplatz); leer = keine
 String detailText(int item);
+// Zusatzzeile auch in der Liste zeigen (Schalter, Anzeigen, Knopf-Belegung: "im Modus ...")
+bool detailInList(int item);
 // Eigene Farbe fuer Wert und Ring (z. B. LED-Farbe), -1 = Standardfarben
 int32_t valueColor(int item, Mode current);
 

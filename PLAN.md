@@ -143,8 +143,12 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 - Einstellungen (`get_settings` / `set_settings`): `brightness`, `leds`, `screensaver_s`, `sleep_s`, `sleep_dim` (Display nur dimmen), `scroll_reverse`,
   Farben als Zahl 0xRRGGBB: `mode_colors` (Lautstärke, Scrollen, Zoom), `led_fixed` + `led_color`, `mute_color`, `macro_color`;
   LEDs: `led_flash_ms` (Dauer des Aufleuchtens), `led_ambient` (Grundlicht 0–3), `led_idle` (Schoner: aus/gedimmt/atmen/kreisen),
-  `saver_content` (`gifs` oder `cat`), `background` (Datei in `backgrounds/`, leer = keiner);
-  nur lesend: `*_options_*`, `background_options` (vorhandene Hintergründe), `led_palette` (am Gerät wählbare Farben)
+  `saver_content` (`gifs` oder `cat`), `background` (Datei in `backgrounds/`, leer = keiner),
+  `buttons` (Encoder-Knopf: je Modus `{click, double, long}` mit Aktion `none`, `mute`, `mic_mute`, `play_pause`,
+  `next`, `prev`, `zoom_reset` oder `macro:<Index>`);
+  nur lesend: `*_options_*`, `background_options` (vorhandene Hintergründe), `led_palette` (am Gerät wählbare Farben),
+  `button_actions` (feste Aktionen mit Namen)
+- `set_macros` mit optionalem `remap` (neuer Index je altem Makro, -1 = gelöscht): die Knopf-Belegung zieht mit
 - Später (Live): `live` mit `volume`, `muted`, `app`
 - Die App gilt als verbunden, solange innerhalb von 5 s eine Nachricht kommt (`ping` alle 2 s);
   dann ist das USB-Laufwerk ausgegraut bzw. wird geschlossen.
@@ -163,7 +167,7 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 2. ✅ App-Grundgerüst (Tauri, Ordner `app/`): Gerät finden/verbinden, Einstellungen, Makro-Editor mit Aufnahme und Vorschau, Konsole
 3. ✅ GIF-Verwaltung: hochladen mit Umwandlung (Rust `gifconv.rs`: 240×240 Füllen/Einpassen, nur geänderte Bereiche pro Frame, bei Übergröße jedes zweite Bild weglassen), Vorschau (auf der Festplatte zwischengespeichert), löschen, an/aus.
    Serielle Ausgaben der Firmware laufen über `out::` mit Zeitlimit (`Serial.write()` hängt sonst, wenn der PC nicht liest); die App liest und schreibt in einem einzigen Thread (Windows arbeitet Lese- und Schreibzugriffe auf einen Port nacheinander ab) und schreibt mit langem Zeitlimit (ein abgelaufener Schreibvorgang verdoppelte Bytes).
-4. Web-App: Oberfläche ohne Tauri-Abhängigkeit (Port-Schicht Web Serial / Tauri), GIF-Umwandlung als WebAssembly,
+4. ✅ Web-App: Oberfläche ohne Tauri-Abhängigkeit (Port-Schicht Web Serial / Tauri), GIF-Umwandlung als WebAssembly,
    Veröffentlichung auf GitHub Pages per GitHub Actions
 5. Live-Betrieb (nur Desktop-App): Hintergrundmodus, Autostart, Lautstärke in %, Profile pro Programm
 6. Verteilung: Desktop-Builds für Windows + macOS per GitHub Actions; Firmware-Update aus der Web-App (ESP Web Tools / esptool-js)
@@ -182,11 +186,14 @@ Voraussetzung für die App: Rust + Node.js auf dem Entwicklungs-PC (Installation
   Grundlicht, Effekt im Bildschirmschoner (aus/gedimmt/atmen/kreisen); in der App zusätzlich eigene Farben für
   Modi, Stumm und Makros. Gerätemenü neu sortiert (Display, LEDs, Scrollrichtung, USB-Laufwerk zuletzt).
 - Haustier: siehe Abschnitt „Haustier“
-- Encoder-Knopf belegen: pro Modus einstellen, was Klick (und evtl. Doppelklick/Langdruck) tun, z. B. im
-  Lautstärke-Modus Mikrofon stummschalten statt Ton stumm, oder ein beliebiges Makro. Einstellbar in der App,
-  Auswahl der wichtigsten Aktionen auch im Gerätemenü. Mikrofon-Stumm vorher prüfen: Windows 11 kennt
-  Win+Alt+K (Anrufe/Teams); alternativ die HID-Taste „Mikrofon stumm“ (Generic Desktop 0xA9), falls Windows sie
-  unterstützt. Das Display bzw. die Katze zeigt die gewählte Aktion an (eigenes Symbol, eigene Farbe).
+- ✅ Encoder-Knopf belegen (`include/buttons.h`): pro Modus Klick, Doppelklick und Lang drücken mit Nichts,
+  Ton stumm, Mikro stumm, Play/Pause, Titel weiter/zurück, Zoom 100 % oder einem Makro. Standard wie bisher
+  (Stumm bzw. Zoom 100 %, Play/Pause, Weiter). Gerätemenü „Bedienung“ (gilt für den Modus, aus dem das Menü
+  geöffnet wurde; Symbol der gewählten Aktion), App-Karte „Bedienung“ als Tabelle. Mikro stumm = Win+Alt+K
+  (Windows 11, Anrufe in Teams & Co.); die HID-Taste „System Microphone Mute“ (Generic Desktop 0xA9) ist unter
+  Windows nicht sicher belegt → offen: am Gerät ausprobieren (eigener HID-Bericht nötig). Für andere Programme
+  ein Makro mit deren Kürzel. Anzeige: Symbol + Name, Makros in der Makrofarbe, Mikro wie Stumm (rot, Finn hält
+  sich die Ohren zu).
 - Pixel-Art-Symbole: ✅ 64 Symbole (20×20) in einem PixelLab-Aufruf, einheitlicher Stil (`assets/icons/`,
   `tools/make_icons.py` → `icons::find(name)`); im Menü eingesetzt. Offen: Makros auf die Pixel-Symbole umstellen
   (Symbol-Namen in `makropad.json`, Auswahl in der App aus der Bibliothek), ggf. eigene Symbole hochladen.

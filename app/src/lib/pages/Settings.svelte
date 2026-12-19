@@ -1,9 +1,10 @@
 <script lang="ts">
   import Icon from "$lib/components/Icon.svelte";
-  import { device, errorText, type DeviceSettings } from "$lib/device.svelte";
+  import { device, errorText, type ButtonRow, type DeviceSettings, type Macro } from "$lib/device.svelte";
   import { toasts } from "$lib/toast.svelte";
 
   let settings = $state<DeviceSettings | null>(null);
+  let macroNames = $state<string[]>([]); // fuer die Knopf-Belegung
   let loading = $state(false);
   let status = $state<"" | "saving" | "saved">("");
   let pending: Partial<DeviceSettings> = {};
@@ -20,6 +21,10 @@
     try {
       const res = await device.request<{ settings: DeviceSettings }>("get_settings");
       settings = res.settings;
+      if (res.settings.buttons) {
+        const mac = await device.request<{ macros: Macro[] }>("get_macros");
+        macroNames = mac.macros.map((m) => m.name);
+      }
     } catch (e) {
       toasts.error(errorText(e));
     } finally {
@@ -90,6 +95,25 @@
       settings.mute_color === DEFAULT_COLORS.mute_color &&
       settings.macro_color === DEFAULT_COLORS.macro_color,
   );
+
+  // ---------- Encoder-Knopf ----------
+  const PRESSES: { key: keyof ButtonRow; name: string }[] = [
+    { key: "click", name: "Klick" },
+    { key: "double", name: "Doppelklick" },
+    { key: "long", name: "Lang drücken" },
+  ];
+
+  function setButton(mode: number, press: keyof ButtonRow, id: string) {
+    if (!settings?.buttons) return;
+    const rows = settings.buttons.map((r) => ({ ...r }));
+    rows[mode][press] = id;
+    change("buttons", rows);
+  }
+
+  // Belegtes Makro, das es nicht mehr gibt
+  function missingMacro(id: string) {
+    return id.startsWith("macro:") && +id.slice(6) >= macroNames.length;
+  }
 
   function secondsText(ms: number) {
     return `${(ms / 1000).toLocaleString("de-DE")} s`;
@@ -343,6 +367,48 @@
 
       <section class="card">
         <div class="card-title">Bedienung</div>
+        {#if settings.buttons && settings.button_actions}
+          <div class="row wrap">
+            <div class="row-icon"><Icon name="ok" size={16} /></div>
+            <div class="row-text">
+              <span class="row-name">Encoder-Knopf</span>
+              <span class="hint">
+                Was der Knopf im jeweiligen Modus tut. Am Gerät unter Einstellungen → Bedienung (für den Modus, in dem
+                du gerade bist).
+              </span>
+            </div>
+            <div class="button-grid">
+              <span></span>
+              {#each PRESSES as p (p.key)}<span class="hint col-head">{p.name}</span>{/each}
+              {#each settings.buttons as row, m (m)}
+                <span class="mode-name">
+                  <span class="mode-dot" style="background: {hex(settings.mode_colors?.[m] ?? 0x888888)}"></span>
+                  {MODE_NAMES[m]}
+                </span>
+                {#each PRESSES as p (p.key)}
+                  <select
+                    class="input select"
+                    aria-label="{MODE_NAMES[m]}: {p.name}"
+                    value={row[p.key]}
+                    onchange={(e) => setButton(m, p.key, e.currentTarget.value)}
+                  >
+                    {#each settings.button_actions as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
+                    {#if macroNames.length}
+                      <optgroup label="Makros">
+                        {#each macroNames as name, i (i)}<option value="macro:{i}">{name}</option>{/each}
+                      </optgroup>
+                    {/if}
+                    {#if missingMacro(row[p.key])}<option value={row[p.key]}>Makro fehlt</option>{/if}
+                  </select>
+                {/each}
+              {/each}
+            </div>
+            <span class="hint grid-note">
+              „Mikro stumm“ sendet Win+Alt+K: Windows 11 schaltet damit das Mikrofon in Anrufen stumm (Teams &amp; Co.).
+              Für andere Programme ein Makro mit deren Tastenkürzel anlegen und hier auswählen.
+            </span>
+          </div>
+        {/if}
         <div class="row">
           <div class="row-icon"><Icon name="down" size={16} /></div>
           <div class="row-text">
@@ -535,6 +601,35 @@
     color: var(--muted);
     font-size: 18px;
     border-radius: 50%;
+  }
+  .button-grid {
+    width: 100%;
+    padding-left: 52px;
+    display: grid;
+    grid-template-columns: 110px repeat(3, minmax(0, 1fr));
+    gap: 8px 10px;
+    align-items: center;
+  }
+  .button-grid .select {
+    width: 100%;
+  }
+  .col-head {
+    padding-left: 2px;
+  }
+  .mode-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+  }
+  .mode-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .grid-note {
+    padding-left: 52px;
   }
   .card-head {
     display: flex;

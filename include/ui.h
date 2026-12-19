@@ -22,7 +22,9 @@ void setMode(Mode mode);  // Modus wechseln, Name + Symbol anzeigen
 void wake();              // nur aufwecken, aktuellen Modus anzeigen
 void onRotate(int steps, const char *symbol, const char *text);  // Markierung bewegen
 void onAction(const char *symbol, const char *text);             // in Modusfarbe
+void onAction(const char *symbol, const char *text, uint32_t rgb);  // in eigener Farbe (z. B. Makro)
 void onMute();                                                    // in Rot
+void onMicMute();                                                 // Mikrofon umgeschaltet, in Rot
 void onTransfer(int percent);  // Datei-Uebertragung der App: Fortschritt, haelt den Bildschirmschoner fern
 
 // Geraetemenue (siehe menu.h); schliesst nach config::SETTINGS_TIMEOUT_MS ohne Bedienung

@@ -14,6 +14,7 @@ void volume(int steps);
 void mute();
 void playPause();
 void nextTrack();
+void prevTrack();
 
 // steps > 0: runter scrollen, steps < 0: hoch (je Schritt eine Mausrad-Rastung)
 void scroll(int steps);
