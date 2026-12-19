@@ -7,7 +7,7 @@ Ein Unterordner pro Tier. Zum Benutzen den Ordner auf das Makropad-Laufwerk nach
 |---|---|---|
 | finn | Finn | dieselben Bilder wie der eingebaute Finn (Vorlage und Prüfung des Ladens) |
 | tiger | Tiger | gezeichnete Test-Katze aus `tools/make_cat_sprites.py` |
-| rani | Rani | PixelLab nach Fotos, Arbeitsdateien in `assets/pet_art/rani/` (es fehlen noch annoyed, mute, hop) |
+| rani | Rani | PixelLab nach Fotos, Arbeitsdateien in `assets/pet_art/rani/` (alle Pflicht-Animationen und swat) |
 
 Erzeugt mit `python tools/make_pet.py [finn] [tiger] [rani]`.
 
