@@ -264,6 +264,39 @@ def write_gif(path, frames, delay_cs, comment=None):
         fh.write(data)
 
 
+def limit_colors(frames, limit=256):
+    """Hoechstens `limit` Farben in allen Bildern: die haeufigsten bleiben, seltene werden auf die naechste gelegt"""
+    count = collections.Counter(p for f in frames for row in f for p in row)
+    if len(count) <= limit:
+        return frames
+    kept = [c for c, _ in count.most_common(limit)]
+    keep = set(kept)
+
+    def dist(a, b):
+        return 2 * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[1]) ** 2 + 3 * (a[2] - b[2]) ** 2
+
+    mapping = {c: c if c in keep else min(kept, key=lambda k: dist(c, k)) for c in count}
+    print(f"Palette: {len(count)} Farben auf {limit} reduziert")
+    return [[[mapping[p] for p in row] for row in f] for f in frames]
+
+
+def save_background(name, img, frames, frame_cs, comment, look):
+    """Schreibt NAME_80.png, NAME/frame_NN.png, NAME.gif und NAME_preview.gif; -> (Farben, Bytes)"""
+    frames = limit_colors(frames)
+    folder = os.path.join(OUT_DIR, name)
+    os.makedirs(folder, exist_ok=True)
+    for old in os.listdir(folder):
+        if old.startswith("frame_"):
+            os.remove(os.path.join(folder, old))
+    for i, f in enumerate(frames):
+        write_png(os.path.join(folder, f"frame_{i:02d}.png"), f)
+    write_png(os.path.join(OUT_DIR, f"{name}_80.png"), img)
+    write_gif(os.path.join(OUT_DIR, f"{name}.gif"), frames, frame_cs, comment=comment)
+    write_gif(os.path.join(OUT_DIR, f"{name}_preview.gif"), limit_colors(preview(frames, **look)), frame_cs)
+    colors = len({p for f in frames for row in f for p in row})
+    return colors, os.path.getsize(os.path.join(OUT_DIR, f"{name}.gif"))
+
+
 # Schatten unter Finn wie in der Firmware (src/pet.cpp): Ellipse relativ zu Finns Ecke
 SHADOW_CX, SHADOW_CY, SHADOW_RX, SHADOW_RY = 28, 62, 24, 4  # in Finns Bild (schaut nach rechts)
 FACE_LEFT = True  # wie config::PET_FACE_LEFT: auf dem Display schaut Finn nach links (Bild gespiegelt)

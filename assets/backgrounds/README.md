@@ -3,8 +3,9 @@
 Pixel-Art 80×80 (auf dem Gerät 3-fach vergrößert = ganzes Display, gleiche Pixelgröße wie Finn).
 Originalfotos liegen in `source/` (nicht im Repository, siehe .gitignore).
 
-**Auf dem Gerät:** die Datei `NAME.gif` auf das USB-Laufwerk in den Ordner `backgrounds/` kopieren, dann
-Einstellungen → Hintergrund wählen (wirkt beim Schoner-Motiv „Katze“).
+**Auf dem Gerät:** in der App unter „Tiere & Hintergründe“ → „+ Hintergrund“ die Datei `NAME.gif` wählen, oder sie
+auf das USB-Laufwerk in den Ordner `backgrounds/` kopieren und am Gerät unter Einstellungen → Modus → Hintergrund
+wählen (wirkt im Haustier-Modus).
 
 **Finns Aussehen pro Hintergrund** steht als Kommentar im GIF, die Werkzeuge schreiben ihn
 (`--finn-x`, `--finn-y`, `--shadow`, `--tint`), die Vorschau zeigt Finn genauso wie das Gerät:
@@ -85,6 +86,61 @@ python tools/make_night_background.py assets/backgrounds/night_80.png night --ti
 | `night/frame_00..79.png` | alle Bilder der Animation |
 | `night.gif` | Gerätefassung: 80×80, 80 Bilder à 100 ms (8 s Schleife), 66 Farben, 93 KB |
 | `night_preview.gif` | Vorschau 240×240 mit Finn |
+
+## Fensterbank im Regen (`rain`)
+
+Regentag drinnen: breite Holz-Fensterbank auf Pfotenhöhe, großes Sprossenfenster mit blaugrauem Regenwetter und
+Baum-Silhouetten draußen, Topfpflanze links, rote Strickdecke rechts. Standbild mit PixelLab erzeugt wie der Garten
+(Variante 0 von 9). Bewegung berechnet: Regenstreifen fallen hinter der Scheibe, Tropfen hängen auf dem Glas,
+rutschen dann herunter und ziehen eine verblassende Spur. Finn leicht kühl eingefärbt (Tageslicht von draußen):
+
+```
+python tools/make_rain_background.py assets/backgrounds/rain_80.png rain --tint 8098C0,8
+```
+
+| Datei | Inhalt |
+|---|---|
+| `rain_80.png` | Standbild von PixelLab |
+| `rain/frame_00..79.png` | alle Bilder der Animation |
+| `rain.gif` | Gerätefassung: 80×80, 80 Bilder à 100 ms (8 s Schleife), 26 Regenstreifen, 7 Tropfen, 142 Farben, 183 KB |
+| `rain_preview.gif` | Vorschau 240×240 mit Finn |
+
+## Kaminabend (`fireplace`)
+
+Wohnzimmer am Abend: Kamin aus Feldsteinen links mit Feuer, Kerze auf dem Sims, Bücherregal, Ledersessel rechts,
+roter Teppich auf Holzdielen. Standbild mit PixelLab erzeugt wie der Garten (Variante 3 von 9). Bewegung berechnet:
+die Flammen flackern über eine Farbleiter (Welle läuft nach oben), Spitzen züngeln, Funken steigen auf, die Kerze
+flackert, der Raum wird im Takt des Feuers etwas heller und dunkler. Finn sitzt weiter rechts (das Feuer bleibt frei,
+er schaut hinein), warm eingefärbt:
+
+```
+python tools/make_fire_background.py assets/backgrounds/fireplace_80.png fireplace --fire 10,30,36,53 --candles 29,14,36,22 --finn-x 16 --tint FFA060,10
+```
+
+| Datei | Inhalt |
+|---|---|
+| `fireplace_80.png` | Standbild von PixelLab |
+| `fireplace/frame_00..59.png` | alle Bilder der Animation |
+| `fireplace.gif` | Gerätefassung: 80×80, 60 Bilder à 90 ms (5,4 s Schleife), 249 Farben, 237 KB |
+| `fireplace_preview.gif` | Vorschau 240×240 mit Finn |
+
+## Sommerwiese (`meadow`)
+
+Sonnige Wiese: Mohn links, Gänseblümchen und Butterblumen rechts, kurzes Gras in der Mitte, grüne Hügel und
+Waldrand, blauer Himmel mit Schäfchenwolken. Standbild mit PixelLab erzeugt wie der Garten (Variante 4 von 9).
+Bewegung berechnet: Wind läuft als Welle durch Gras und Blumen, vier Schmetterlinge (Kohlweißling, Zitronenfalter,
+Bläuling, Kleiner Fuchs) flattern auf eigenen Bahnen links, rechts und über dem Kopf:
+
+```
+python tools/make_meadow_background.py assets/backgrounds/meadow_80.png meadow
+```
+
+| Datei | Inhalt |
+|---|---|
+| `meadow_80.png` | Standbild von PixelLab |
+| `meadow/frame_00..95.png` | alle Bilder der Animation |
+| `meadow.gif` | Gerätefassung: 80×80, 96 Bilder à 100 ms (9,6 s Schleife), 102 Farben, 266 KB |
+| `meadow_preview.gif` | Vorschau 240×240 mit Finn |
 
 Die Vorschauen zeigen Finn wie das Gerät nach links schauend (gilt ab dem Garten; ältere Vorschauen noch nach rechts).
 

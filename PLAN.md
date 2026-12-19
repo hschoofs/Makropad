@@ -475,7 +475,9 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
   Hochladen (Tier = Ordner mit `pet.json` + 64×64-GIFs, Pflicht-Animationen werden geprüft; Hintergrund = 80×80-GIF
   bis 1 MB), Löschen. Vorschauen werden wie bei den GIFs in IndexedDB zwischengespeichert; Finn liegt als
   `app/static/pets/finn-idle.gif` in der App. Schatten und Einfärbung zeigt die Vorschau nicht.
-- **Offen:** weitere Hintergründe, Wechsel nach Tages-/Jahreszeit; Fotos in der App zu Hintergründen umwandeln.
+- ✅ Weitere Hintergründe: Fensterbank im Regen (`rain`), Kaminabend (`fireplace`), Sommerwiese (`meadow`),
+  je mit eigenem Skript (`tools/make_rain_background.py`, `make_fire_background.py`, `make_meadow_background.py`).
+- **Offen:** Wechsel nach Tages-/Jahreszeit; Fotos in der App zu Hintergründen umwandeln.
 
 ## Arbeitsweise
 
