@@ -49,4 +49,24 @@ python tools/make_snow_background.py assets/backgrounds/winter_80.png winter --f
 | `winter.gif` | Gerätefassung: 80×80, 80 Bilder à 100 ms (8 s Schleife); Schnee in drei Ebenen, Finn bei x 16 |
 | `winter_preview.gif` | Vorschau 240×240 mit Finn |
 
+## Garten (`garden`)
+
+Sommergarten auf Katzenhöhe: Rasen auf Pfotenhöhe, Birken und ein Laubdach oben, Hecken und Blumenbeete an beiden
+Seiten, etwas Himmel. Standbild mit PixelLab erzeugt (`create_image_pro` 80×80, Winterbild als Vorlage für Aufbau
+und Stil ohne dessen Farben, Finn als Größenvergleich; Variante 1 von 9). Bewegung berechnet: Wind läuft als Welle
+durch die Blätter, Pusteblumen-Samen schweben vorbei.
+
+```
+python tools/make_garden_background.py assets/backgrounds/garden_80.png garden
+```
+
+| Datei | Inhalt |
+|---|---|
+| `garden_80.png` | Standbild von PixelLab |
+| `garden/frame_00..95.png` | alle Bilder der Animation |
+| `garden.gif` | Gerätefassung: 80×80, 96 Bilder à 100 ms (9,6 s Schleife), 108 Farben, 450 KB |
+| `garden_preview.gif` | Vorschau 240×240 mit Finn |
+
+Die Vorschauen zeigen Finn wie das Gerät nach links schauend (gilt ab dem Garten; ältere Vorschauen noch nach rechts).
+
 Erstellt mit PixelLab (https://pixellab.ai), Nutzung gemäß deren Nutzungsbedingungen.

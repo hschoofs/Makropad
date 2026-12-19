@@ -379,7 +379,8 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
 - **Stand:** Firmware fertig (Ebene, Menü „Hintergrund“, Ordner `backgrounds/`, dunkles Feld hinter der Info, im
   Schlaf abgedunkelt). Finns Aussehen pro Hintergrund als GIF-Kommentar: Position `finn_x/finn_y`, weicher Schatten
   unter den Pfoten `shadow`, Einfärbung im Licht der Szene `tint` (Werkzeuge: `--finn-x/--finn-y/--shadow/--tint`).
-  Hintergründe: Weihnachtsbaum aus eigenem Foto (Lichterkette funkelt), Winterabend von PixelLab (Schneefall).
+  Hintergründe: Weihnachtsbaum aus eigenem Foto (Lichterkette funkelt), Winterabend von PixelLab (Schneefall),
+  Garten von PixelLab (Wind in den Blättern, Pusteblumen-Samen; `tools/make_garden_background.py`).
 - **Ablauf für neue Hintergründe aus eigenen Fotos:**
   1. Zwei Fotos von derselben Stelle auf Katzenhöhe (Handy aufgestützt, knapp über dem Boden): eins **mit** der echten
      Katze dort, wo Finn sitzen soll (Maßstab und Bodenhöhe), eins **ohne** Katze (daraus wird der Hintergrund).

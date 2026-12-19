@@ -265,7 +265,8 @@ def write_gif(path, frames, delay_cs, comment=None):
 
 
 # Schatten unter Finn wie in der Firmware (src/pet.cpp): Ellipse relativ zu Finns Ecke
-SHADOW_CX, SHADOW_CY, SHADOW_RX, SHADOW_RY = 28, 62, 24, 4
+SHADOW_CX, SHADOW_CY, SHADOW_RX, SHADOW_RY = 28, 62, 24, 4  # in Finns Bild (schaut nach rechts)
+FACE_LEFT = True  # wie config::PET_FACE_LEFT: auf dem Display schaut Finn nach links (Bild gespiegelt)
 
 
 def add_look_args(ap):
@@ -293,7 +294,7 @@ def with_shadow(f, finn_x, finn_y, shadow):
     if not shadow:
         return f
     f = [row[:] for row in f]
-    cx, cy = finn_x + SHADOW_CX, finn_y + SHADOW_CY
+    cx, cy = finn_x + (63 - SHADOW_CX if FACE_LEFT else SHADOW_CX), finn_y + SHADOW_CY
     for y in range(cy - SHADOW_RY, cy + SHADOW_RY + 1):
         for x in range(cx - SHADOW_RX, cx + SHADOW_RX + 1):
             if not (0 <= x < N and 0 <= y < N):
@@ -309,6 +310,8 @@ def with_shadow(f, finn_x, finn_y, shadow):
 def preview(frames, finn_x, finn_y, shadow=40, tint=None):
     """240x240 mit Finn (3-fach) wie auf dem Display: Schatten, Einfaerbung, runde Maske"""
     finn = read_png(os.path.join(ROOT, "assets", "pet", "finn_64.png"))
+    if FACE_LEFT:
+        finn = [row[::-1] for row in finn]
     if tint:
         finn = [[(*mix(p[:3], tint[0], tint[1] / 100), p[3]) for p in row] for row in finn]
     out = []
