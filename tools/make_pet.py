@@ -89,6 +89,14 @@ def write_pet(folder, anims, meta):
     for name in os.listdir(out):  # alte Animationen entfernen
         if name.endswith(".gif"):
             os.remove(os.path.join(out, name))
+    # Die Firmware nimmt hoechstens 255 Farben pro Tier (alle Animationen zusammen): seltene Farben auf die
+    # naechste legen, die Farben von Grundbild und Blinzeln bleiben (wie beim eingebauten Finn)
+    names = list(anims)
+    flat = finn.reduce_colors([tuple(f) for n in names for f in anims[n]],
+                              {c for f in anims["idle"][:2] for c in f if c is not None})
+    pos = 0
+    for n in names:
+        anims[n], pos = flat[pos:pos + len(anims[n])], pos + len(anims[n])
     total = 0
     for name, frames in anims.items():
         assert name in ANIMS, name

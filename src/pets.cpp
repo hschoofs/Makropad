@@ -215,8 +215,8 @@ bool loadGif(const String &path, const char *label, std::vector<uint16_t> &indic
           if (map[idx] == 0xFFFF) {
             const uint8_t *c = &pal->colors[idx * 3];
             map[idx] = paletteIndex(((uint32_t)c[0] << 16) | (c[1] << 8) | c[2]);
-            if (map[idx] == 0) {
-              out::printf("Tier: mehr als 255 Farben\n");
+            if (map[idx] == 0 && ok) {  // einmal melden, nicht fuer jede weitere Farbe
+              out::printf("Tier: mehr als 255 Farben (ab %s), tools/make_pet.py reduziert sie\n", label);
               ok = false;
             }
           }

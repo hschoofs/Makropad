@@ -26,7 +26,8 @@ Erzeugt mit `python tools/make_pet.py [finn] [tiger] [rani] [kim]`.
   Freiwillig (sonst Ersatz): zoom, dizzy, yawn, eat, groom, stretch, sneeze, walk, play, trick, bored, startle, swat.
   walk: Bilder 0–8 = aufstehen (8 = steht), ab Bild 9 die Schrittfolge auf der Stelle (Schleife, 8 Bilder);
   die Firmware verschiebt das Tier und spiegelt es beim Umdrehen. Ohne eigenes walk (oder mit weniger als 10 Bildern) läuft es nicht.
-- Höchstens 255 Farben pro Tier, 600 Bilder, 512 KB pro GIF.
+- Höchstens 255 Farben pro Tier (alle Animationen zusammen; `make_pet.py` legt seltene Farben auf die nächste,
+  die Farben von Grundbild und Blinzeln bleiben), 600 Bilder, 512 KB pro GIF.
 
 Beim Laden schreibt die Firmware eine Prüfsumme in die Konsole. Sie muss mit der von `make_pet.py` übereinstimmen;
 Finn vom Laufwerk hat dieselbe Prüfsumme wie der eingebaute Finn.
