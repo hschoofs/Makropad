@@ -564,6 +564,12 @@ void petCat() {
   pet::stroke();
 }
 
+void feedPet() {
+  lastActivity = millis();
+  leaveSleep();
+  pet::feed();
+}
+
 void reloadScreensaver() {
   if (saverActive) {
     stopSaver();

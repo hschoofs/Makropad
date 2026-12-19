@@ -14,6 +14,7 @@ bool isSleeping();
 // Katze ist der Startbildschirm und zu sehen: Bedienung laesst sie sichtbar, Tippen streichelt sie
 bool catVisible();
 void petCat();
+void feedPet();  // Langdruck auf das Tier
 // Laeuft der Bildschirmschoner, mit aktueller GIF-Liste neu starten (nach Aenderung am Laufwerk)
 void reloadScreensaver();
 

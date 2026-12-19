@@ -20,6 +20,7 @@ bool touching = false;
 int16_t startX = 0, startY = 0;
 int16_t lastX = 0, lastY = 0;
 uint32_t touchStart = 0;
+bool longReported = false;  // Langdruck schon gemeldet: beim Loslassen nichts mehr
 
 bool writeReg(uint8_t reg, uint8_t value) {
   Wire1.beginTransmission(I2C_ADDR);
@@ -99,17 +100,25 @@ Gesture update() {
   if (fingers > 0) {
     if (!touching) {
       touching = true;
+      longReported = false;
       touchStart = now;
       startX = x;
       startY = y;
     }
     lastX = x;
     lastY = y;
+    // lange gehalten, ohne zu wischen: sofort melden (Rueckmeldung, solange der Finger noch liegt)
+    const bool still = abs(x - startX) < config::TOUCH_SWIPE_MIN_PX / 2 && abs(y - startY) < config::TOUCH_SWIPE_MIN_PX / 2;
+    if (!longReported && still && now - touchStart >= config::TOUCH_LONG_MS) {
+      longReported = true;
+      return Gesture::LongPress;
+    }
     return Gesture::None;
   }
 
   if (touching) {  // gerade losgelassen
     touching = false;
+    if (longReported) return Gesture::None;
     return classify();
   }
   return Gesture::None;

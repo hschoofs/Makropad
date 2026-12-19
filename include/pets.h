@@ -67,6 +67,7 @@ int shadowX();       // Mitte des Schattens unter den Pfoten
 int shadowY();
 int shadowRadius();  // halbe Breite
 uint32_t petColor();  // LED-Farbe beim Streicheln
+bool treatIsBone();   // Leckerli: Knochen statt Fisch (pet.json "treat": "bone")
 
 // [{"id": "", "name": "Finn"}, {"id": "tiger", "name": "Tiger"}, ...]
 void listJson(JsonArray out);

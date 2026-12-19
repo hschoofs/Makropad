@@ -8,6 +8,7 @@
 #include "font_de.h"
 #include "mode.h"
 #include "pets.h"
+#include "petcare.h"
 #include "settings.h"
 
 namespace {
@@ -63,6 +64,7 @@ int finnY = background::FINN_DEFAULT;
 // ---------- Ablaeufe ----------
 enum class Act : uint8_t {
   None, Happy, Annoyed, LookUp, LookDown, Zoom, Mute, Jump, Petted, Dizzy, Yawn, LookAround, FallAsleep, WakeUp,
+  Eat, Trick, Play, Bored, Groom,
   Count
 };
 
@@ -76,6 +78,7 @@ struct Seq {
   uint8_t repeat;
   bool reverse;
   uint16_t stepMs;      // Takt, falls das Tier keinen eigenen hat
+  uint8_t hold;         // > 0: vorwaerts, letztes Bild so viele Schritte halten, rueckwaerts zurueck
 };
 
 // "look": Bilder 1-3 hoch, 5-7 runter (siehe PLAN.md, Bild-Regeln)
@@ -97,6 +100,11 @@ const Seq SEQS[] = {
     {pets::LOOK, nullptr, 0, 1, false, 160},      // LookAround
     {pets::LIE_DOWN, nullptr, 0, 1, false, 170},  // FallAsleep
     {pets::LIE_DOWN, nullptr, 0, 1, true, 70},    // WakeUp
+    {pets::EAT, nullptr, 0, 2, false, 120},       // Eat (Ersatz: freut sich)
+    {pets::TRICK, nullptr, 0, 2, false, 80},      // Trick (Ersatz: springt)
+    {pets::PLAY, nullptr, 0, 2, false, 110},      // Play (Ersatz: freut sich, Wollknaeuel rollt)
+    {pets::BORED, nullptr, 0, 1, false, 170, 35}, // Bored (Ersatz: legt sich hin, liegt 6 s, steht auf)
+    {pets::GROOM, nullptr, 0, 2, false, 120},     // Groom (nur mit eigener Animation)
 };
 static_assert(sizeof(SEQS) / sizeof(SEQS[0]) == (int)Act::Count, "SEQS passt nicht zu Act");
 
@@ -124,6 +132,7 @@ int seqLength(Act a) {
   const Seq &s = SEQS[(int)a];
   if (s.steps) return s.stepCount;
   const int n = pets::clip(s.anim).count;
+  if (s.hold) return 2 * n + s.hold;
   return n + (s.repeat - 1) * max(n - 1, 0);
 }
 
@@ -135,6 +144,8 @@ uint16_t seqFrame(Act a, int step) {
   int i;
   if (s.steps) {
     i = min<int>(s.steps[step], n - 1);
+  } else if (s.hold) {
+    i = step < n ? step : (step < n + s.hold ? n - 1 : n - 1 - (step - n - s.hold));
   } else {
     i = step < n ? step : 1 + (step - n) % max(n - 1, 1);
     if (s.reverse) i = n - 1 - i;
@@ -146,8 +157,43 @@ uint32_t seqDuration(Act a) {
   return (uint32_t)seqLength(a) * seqStepMs(a);
 }
 
+// Naechste Aktion von selbst: froehlich oefter, gelangweilt seltener
 void scheduleIdle(uint32_t now) {
-  nextIdleAction = now + random(20000, 45000);
+  switch (petcare::level()) {
+    case petcare::Mood::Happy: nextIdleAction = now + random(15000, 30000); break;
+    case petcare::Mood::Bored: nextIdleAction = now + random(25000, 50000); break;
+    default: nextIdleAction = now + random(20000, 45000); break;
+  }
+}
+
+// Was das Tier von selbst tut, haengt von der Laune ab (Gewichte je Aktion).
+// Putzen nur mit eigener Animation (der Ersatz waere die Grundhaltung, also unsichtbar).
+Act chooseIdle() {
+  struct Choice {
+    Act act;
+    uint8_t weight;
+  };
+  const uint8_t groom = pets::has(pets::GROOM) ? 2 : 0;
+  Choice happy[] = {{Act::Trick, 3}, {Act::Play, 3}, {Act::LookAround, 2}, {Act::Yawn, 1}, {Act::Groom, groom}};
+  Choice content[] = {{Act::LookAround, 3}, {Act::Yawn, 2}, {Act::Play, 1}, {Act::Groom, groom}};
+  Choice bored[] = {{Act::Bored, 4}, {Act::Yawn, 3}, {Act::LookAround, 1}};
+  Choice *list = content;
+  int n = sizeof(content) / sizeof(content[0]);
+  if (petcare::level() == petcare::Mood::Happy) {
+    list = happy;
+    n = sizeof(happy) / sizeof(happy[0]);
+  } else if (petcare::level() == petcare::Mood::Bored) {
+    list = bored;
+    n = sizeof(bored) / sizeof(bored[0]);
+  }
+  int total = 0;
+  for (int i = 0; i < n; ++i) total += list[i].weight;
+  int r = random(total);
+  for (int i = 0; i < n; ++i) {
+    if (r < list[i].weight) return list[i].act;
+    r -= list[i].weight;
+  }
+  return Act::LookAround;
 }
 
 void start(Act a, uint32_t now) {
@@ -170,6 +216,13 @@ void start(Act a, uint32_t now) {
 void interact(uint32_t now, Act wanted) {
   lastInteraction = now;
   scheduleIdle(now);
+  // liegt gelangweilt herum (Ersatz-Animation "hinlegen"): erst aufstehen
+  if (act == Act::Bored && !pets::has(pets::BORED)) {
+    act = Act::None;
+    start(Act::WakeUp, now);
+    queued = wanted;
+    return;
+  }
   if (asleep || act == Act::FallAsleep) {
     const bool barelyDown = !asleep && now - actStart < seqDuration(Act::FallAsleep) / 3;
     asleep = false;
@@ -186,6 +239,21 @@ void interact(uint32_t now, Act wanted) {
 // x, y relativ zu Finns linker oberer Ecke
 void add(uint16_t id, int x, int y) {
   if (opCount < MAX_OPS) ops[opCount++] = {id, (int8_t)(x + finnX), (int8_t)(y + finnY)};
+}
+
+// Gerade ein Leckerli verdient: es steigt kurz ueber dem Kopf auf
+constexpr uint32_t TREAT_POP_MS = 1200;
+uint32_t treatPopAt = 0;
+bool treatPop = false;
+
+void addTreatPop(uint32_t now) {
+  if (!treatPop) return;
+  const uint32_t t = now - treatPopAt;
+  if (t >= TREAT_POP_MS) {
+    treatPop = false;
+    return;
+  }
+  add(EFFECT | (pets::treatIsBone() ? CAT_BONE : CAT_FISH), pets::headX() - 4, pets::headY() - 8 - (int)(t * 10 / TREAT_POP_MS));
 }
 
 // ---------- Bild zusammenstellen ----------
@@ -218,7 +286,7 @@ void build(uint32_t now) {
     if (sleepAfter != 0 && now - lastInteraction >= sleepAfter) {
       start(Act::FallAsleep, now);
     } else if ((int32_t)(now - nextIdleAction) >= 0) {
-      start(random(2) ? Act::Yawn : Act::LookAround, now);
+      start(chooseIdle(), now);
       scheduleIdle(now);
     }
   }
@@ -237,6 +305,7 @@ void build(uint32_t now) {
   }
 
   if (act == Act::None) {
+    addTreatPop(now);
     if ((int32_t)(now - nextBlink) >= 0) {
       blinkEnd = now + BLINK_MS;
       nextBlink = now + random(2500, 6000);
@@ -254,7 +323,25 @@ void build(uint32_t now) {
 
   const int hx = pets::headX();
   const int hy = pets::headY();
-  if (act == Act::Petted) {
+  const bool bone = pets::treatIsBone();
+  if (act == Act::Eat) {
+    // Leckerli liegt vor den Pfoten und wird kleiner
+    const uint32_t total = seqDuration(act);
+    const uint16_t part = t < total * 2 / 5   ? (bone ? CAT_BONE : CAT_FISH)
+                          : t < total * 3 / 4 ? (bone ? CAT_BONE_HALF : CAT_FISH_HALF)
+                          : t < total * 19 / 20 ? (bone ? CAT_BONE_CRUMBS : CAT_FISH_CRUMBS)
+                                               : 0xFFFF;
+    if (part != 0xFFFF) add(EFFECT | part, hx - 8, pets::shadowY() - 5);
+  } else if (act == Act::Play) {
+    // Wollknaeuel rollt vor dem Tier hin und her
+    const int range = max(pets::shadowRadius() * 2 - 6, 1);
+    const int pos = (t / 45) % (2 * range);
+    const int x = pets::shadowX() - pets::shadowRadius() + (pos < range ? pos : 2 * range - pos);
+    add(EFFECT | ((t / 150) % 2 ? CAT_YARN_A : CAT_YARN_B), x, pets::shadowY() - 6);
+  } else if (act == Act::Trick) {
+    // zwei Sterne blitzen abwechselnd neben dem Kopf
+    add(EFFECT | CAT_STAR, (t / 200) % 2 ? hx - 20 : hx + 12, (t / 200) % 2 ? hy - 2 : hy - 8);
+  } else if (act == Act::Petted) {
     // drei Herzen steigen versetzt ueber dem Kopf auf
     static const int HEART_DX[] = {-16, 9, -5};
     for (int k = 0; k < 3; ++k) {
@@ -268,6 +355,7 @@ void build(uint32_t now) {
       add(EFFECT | CAT_STAR, hx - 2 + (int)lroundf(12 * cosf(a)), hy - 13 + (int)lroundf(3 * sinf(a)));
     }
   }
+  addTreatPop(now);
 }
 
 // ---------- Zeichnen ----------
@@ -383,6 +471,7 @@ void frame(uint32_t now, bool force) {
     finnY = background::finnY();
     placeInfo();
   }
+  petcare::update(now, !asleep);
   opCount = 0;
   build(now);
   const bool dark = asleep && background::active();
@@ -415,6 +504,14 @@ void placeInfo() {
 }
 
 }  // namespace
+
+// Benutzung: zaehlt fuer Laune und Leckerlis; ein neues Leckerli steigt kurz ueber dem Kopf auf
+static void earn(int steps) {
+  if (petcare::onUse(steps)) {
+    treatPopAt = millis();
+    treatPop = true;
+  }
+}
 
 namespace pet {
 
@@ -547,12 +644,14 @@ void react(Reaction r) {
     case Reaction::Mute: a = Act::Mute; break;
     case Reaction::Jump: a = Act::Jump; break;
   }
+  if (r == Reaction::Jump || r == Reaction::Mute) earn(petcare::ACTION_STEPS);  // Knopf-Aktionen
   interact(millis(), a);
 }
 
 void turn(int steps) {
   if (!layer || steps == 0) return;
   const uint32_t now = millis();
+  earn(abs(steps));
   const int dir = steps > 0 ? 1 : -1;
   // Richtungswechsel zaehlen; genug davon in kurzer Zeit -> schwindelig
   if (lastTurnDir != 0 && dir != lastTurnDir) {
@@ -581,7 +680,31 @@ void poke() {
 
 void stroke() {
   if (!layer) return;
+  petcare::onPetted();
   interact(millis(), Act::Petted);
+}
+
+void feed() {
+  if (!layer) return;
+  const uint32_t now = millis();
+  const lv_color_t color = lv_color_hex(0xFFC53D);
+  char text[32];
+  switch (petcare::feed()) {
+    case petcare::FeedResult::Fed:
+      interact(now, Act::Eat);
+      snprintf(text, sizeof(text), "Lecker! Noch %d", petcare::treats());
+      info(LV_SYMBOL_OK, text, color);
+      break;
+    case petcare::FeedResult::Full:
+      interact(now, Act::Annoyed);  // dreht sich weg
+      info("", "Satt!", color);
+      break;
+    case petcare::FeedResult::NoTreats:
+      interact(now, Act::LookAround);
+      snprintf(text, sizeof(text), "Kein Leckerli (noch %d Schritte)", petcare::stepsToNextTreat());
+      info("", text, color);
+      break;
+  }
 }
 
 uint32_t ledColor() {

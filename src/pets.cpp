@@ -63,6 +63,7 @@ struct PetData {
   int sleepX = 48, sleepY = 32;     // Finns Kopf im Schlaf ("Z")
   int shadowX = 28, shadowY = 62, shadowR = 24;
   uint32_t petColor = DEFAULT_PET_COLOR;
+  bool bone = false;
 };
 
 void resolveFallbacks(PetData &p) {
@@ -268,6 +269,7 @@ bool loadFolder(const String &folder) {
       if (doc["pet_color"].is<const char *>()) {
         loaded.petColor = strtoul(doc["pet_color"].as<const char *>(), nullptr, 16) & 0xFFFFFF;
       }
+      loaded.bone = strcmp(doc["treat"] | "fish", "bone") == 0;
       for (int a = 0; a < ANIM_COUNT; ++a) {
         const int ms = doc["timing"][ANIM_NAMES[a]] | 0;
         timing[a] = constrain(ms, 0, 2000);
@@ -480,6 +482,7 @@ int shadowX() { return current->shadowX; }
 int shadowY() { return current->shadowY; }
 int shadowRadius() { return current->shadowR; }
 uint32_t petColor() { return current->petColor; }
+bool treatIsBone() { return current->bone; }
 
 void listJson(JsonArray out) {
   JsonObject finn = out.add<JsonObject>();

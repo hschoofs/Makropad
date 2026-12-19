@@ -236,6 +236,28 @@ static const uint8_t mouth_open_px[] = {
 static const uint8_t mouth_smile_px[] = {
     1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0,
 };
+static const uint8_t fish_px[] = {
+    0, 0, 14, 14, 14, 0, 0, 14, 14, 0, 14, 15, 15, 15, 14, 14, 14, 0, 14, 15, 7, 15, 15, 15, 14, 14, 0, 0, 14, 15, 15, 15,
+    14, 14, 14, 0, 0, 0, 14, 14, 14, 0, 0, 14, 14,
+};
+static const uint8_t fish_half_px[] = {
+    0, 0, 0, 0, 14, 0, 0, 14, 14, 0, 0, 0, 0, 15, 14, 14, 14, 0, 0, 0, 0, 0, 15, 15, 14, 14, 0, 0, 0, 0, 0, 15,
+    14, 14, 14, 0, 0, 0, 0, 0, 14, 0, 0, 14, 14,
+};
+static const uint8_t fish_crumbs_px[] = {
+    0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14, 0, 15, 0, 0, 0, 0, 14, 0, 0, 0, 0,
+};
+static const uint8_t bone_px[] = {
+    0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 4, 4, 1, 1, 1, 4, 4, 1, 0, 1, 4, 4, 4, 4, 4, 1, 0, 1, 4, 4, 1, 1,
+    1, 4, 4, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0,
+};
+static const uint8_t bone_half_px[] = {
+    0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 4, 4, 1, 0, 0, 0, 0, 4, 4, 4, 1, 0, 0, 0, 0, 0, 1,
+    1, 4, 4, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0,
+};
+static const uint8_t bone_crumbs_px[] = {
+    0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0, 0, 0, 0,
+};
 
 const CatPart CAT_PARTS[CAT_PART_COUNT] = {
     {27, 16, body_px},  // CAT_BODY
@@ -279,4 +301,10 @@ const CatPart CAT_PARTS[CAT_PART_COUNT] = {
     {6, 2, mouth_normal_px},  // CAT_MOUTH_NORMAL
     {6, 3, mouth_open_px},  // CAT_MOUTH_OPEN
     {6, 2, mouth_smile_px},  // CAT_MOUTH_SMILE
+    {9, 5, fish_px},  // CAT_FISH
+    {9, 5, fish_half_px},  // CAT_FISH_HALF
+    {9, 3, fish_crumbs_px},  // CAT_FISH_CRUMBS
+    {9, 5, bone_px},  // CAT_BONE
+    {9, 5, bone_half_px},  // CAT_BONE_HALF
+    {9, 3, bone_crumbs_px},  // CAT_BONE_CRUMBS
 };

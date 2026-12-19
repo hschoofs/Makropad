@@ -16,6 +16,7 @@
 #include "mode.h"
 #include "pet.h"
 #include "pets.h"
+#include "petcare.h"
 #include "pins.h"
 #include "settings.h"
 #include "storage.h"
@@ -285,6 +286,10 @@ static void handleGesture(touch::Gesture g) {
       leds::onColor(pet::ledColor());
       return;
     }
+    if (g == touch::Gesture::LongPress) {
+      ui::feedPet();
+      return;
+    }
   } else if (ui::screensaverActive()) {
     // Im Bildschirmschoner weckt jede Beruehrung nur auf
     ui::wake();
@@ -306,6 +311,9 @@ static void handleGesture(touch::Gesture g) {
     case touch::Gesture::SwipeUp:
       ui::openMacros();
       break;
+    case touch::Gesture::LongPress:
+      ui::wake();
+      break;
     default:
       break;
   }
@@ -315,6 +323,7 @@ void setup() {
   applink::begin();  // vor Serial.begin(): groesserer Empfangspuffer
   Serial.begin(115200);
   settings::begin();
+  petcare::begin();
   storage::begin();  // vor hid::begin(): das USB-Laufwerk muss vor USB.begin() angemeldet sein
   macros::begin();
   devconfig::load();  // Makros + GIF-Status aus der Datei

@@ -46,6 +46,7 @@ constexpr bool ZOOM_REVERSE = false;
 // --- Touch ---
 constexpr int TOUCH_SWIPE_MIN_PX = 50;      // Mindeststrecke fuer eine Wischgeste
 constexpr uint32_t TOUCH_TAP_MAX_MS = 400;  // laengeres Beruehren ohne Bewegung zaehlt nicht als Tippen
+constexpr uint32_t TOUCH_LONG_MS = 700;     // so lange ohne Bewegung halten = Langdruck (meldet sich beim Halten)
 
 // --- Display ---
 constexpr uint8_t DISPLAY_BRIGHTNESS = 60;      // Prozent

@@ -58,6 +58,11 @@ export interface DeviceSettings {
   // Haustier: Ordner auf dem Laufwerk, "" = eingebauter Finn (fehlt bei aelterer Firmware)
   pet?: string;
   pet_options?: { id: string; name: string }[];
+  // Pflege (nur lesend): Laune in Prozent, Text, Leckerlis
+  pet_mood?: number;
+  pet_mood_text?: string;
+  pet_treats?: number;
+  pet_treat_max?: number;
   button_actions?: { id: string; name: string }[]; // feste Aktionen; Makros kommen dazu
 }
 

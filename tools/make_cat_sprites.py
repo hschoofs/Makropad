@@ -345,6 +345,18 @@ for name, rows in EYES.items():
 for name, rows in MOUTHS.items():
     PARTS[f"mouth_{name}"] = grid(rows)
 
+# Leckerlis (Fuettern): ganz, angefressen, Kruemel; Fisch fuer Katzen, Knochen fuer Hunde (pet.json "treat")
+FISH = ["..BBB..BB", ".BCCCBBB.", "BCECCCBB.", ".BCCCBBB.", "..BBB..BB"]
+FISH_HALF = ["....B..BB", "....CBBB.", "....CCBB.", "....CBBB.", "....B..BB"]
+FISH_CRUMBS = [".....C...", "......B.C", "....B...."]
+BONE = [".oo...oo.", "oLLoooLLo", ".oLLLLLo.", "oLLoooLLo", ".oo...oo."]
+BONE_HALF = ["......oo.", "....ooLLo", "....LLLo.", "....ooLLo", "......oo."]
+BONE_CRUMBS = [".....L...", "......o.L", "....L...."]
+PARTS.update({
+    "fish": grid(FISH), "fish_half": grid(FISH_HALF), "fish_crumbs": grid(FISH_CRUMBS),
+    "bone": grid(BONE), "bone_half": grid(BONE_HALF), "bone_crumbs": grid(BONE_CRUMBS),
+})
+
 # ---------------------------------------------------------------- Aufbau (gleiche Werte wie in pet.cpp)
 LAYOUT = {
     "BODY_X": 14, "BODY_Y": 21,

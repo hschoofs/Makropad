@@ -38,6 +38,8 @@ void turn(int steps);
 void poke();
 // Streicheln (Tippen)
 void stroke();
+// Fuettern (Display lang druecken): frisst ein Leckerli, ist satt oder es gibt keins (siehe petcare.h)
+void feed();
 // Farbe, in der die LEDs beim Streicheln aufleuchten (je Tier, pet.json)
 uint32_t ledColor();
 

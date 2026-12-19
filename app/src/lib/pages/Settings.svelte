@@ -204,7 +204,7 @@
               <span class="row-name">Modus</span>
               <span class="hint">
                 {settings.saver_content === "cat"
-                  ? `${petName} ist immer zu sehen, auch beim Bedienen; Tippen streichelt`
+                  ? `${petName} ist immer zu sehen, auch beim Bedienen; Tippen streichelt, lang drücken füttert`
                   : "GIFs als Bildschirmschoner (ohne GIFs auf dem Gerät: Ringe)"}
               </span>
             </div>
@@ -232,6 +232,21 @@
                 <option value={settings.pet}>{settings.pet} (fehlt)</option>
               {/if}
             </select>
+          </div>
+        {/if}
+        {#if settings.saver_content === "cat" && settings.pet_mood_text !== undefined}
+          <div class="row">
+            <div class="row-icon"><Icon name="ok" size={16} /></div>
+            <div class="row-text">
+              <span class="row-name">Laune</span>
+              <span class="hint">
+                Steigt durch Streicheln, Füttern und Benutzung. Leckerlis gibt es fürs Drehen (eins pro 100 Schritte,
+                Knopf-Aktionen zählen mit).
+              </span>
+            </div>
+            <span class="status">
+              {settings.pet_mood_text} · {settings.pet_treats} {settings.pet_treats === 1 ? "Leckerli" : "Leckerlis"}
+            </span>
           </div>
         {/if}
         {#if settings.saver_content === "gifs"}
@@ -624,6 +639,10 @@
     color: var(--muted);
     font-size: 18px;
     border-radius: 50%;
+  }
+  .status {
+    color: var(--muted);
+    white-space: nowrap;
   }
   .button-grid {
     width: 100%;

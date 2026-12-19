@@ -9,6 +9,7 @@
 #include "leds.h"
 #include "macros.h"
 #include "pets.h"
+#include "petcare.h"
 #include "applink.h"
 #include "background.h"
 #include "storage.h"
@@ -21,6 +22,7 @@ enum Item {
   SAVER_MOTIF,
   BACKGROUND,
   PET,
+  PET_STATUS,
   SLEEP,
   SLEEP_DIM,
   LEDS,
@@ -46,7 +48,7 @@ struct Group {
   int count;
 };
 const Item DISPLAY_ITEMS[] = {BRIGHTNESS, SLEEP, SLEEP_DIM};
-const Item MODE_ITEMS[] = {SAVER_MOTIF, PET, BACKGROUND, SCREENSAVER};
+const Item MODE_ITEMS[] = {SAVER_MOTIF, PET, PET_STATUS, BACKGROUND, SCREENSAVER};
 const Item LED_ITEMS[] = {LEDS, LED_COLOR, LED_DURATION, LED_AMBIENT, LED_IDLE};
 const Item INPUT_ITEMS[] = {BTN_CLICK, BTN_DOUBLE, BTN_LONG, SCROLL_DIRECTION};
 const Item SYSTEM_ITEMS[] = {USB_DRIVE, DEVICE_INFO};
@@ -188,6 +190,7 @@ bool visible(Item item) {
   switch (item) {
     case BACKGROUND: return cat();
     case PET: return cat();
+    case PET_STATUS: return cat();
     case SCREENSAVER: return !cat();  // mit Finn gibt es keinen Schoner, nur den Standby
     case SLEEP_DIM: return SLEEP_DELAYS_MS[values.sleepIndex] != 0;
     default: return true;
@@ -383,6 +386,7 @@ const char *name(int item) {
     case SAVER_MOTIF: return "Modus";
     case BACKGROUND: return "Hintergrund";
     case PET: return "Haustier";
+    case PET_STATUS: return "Laune";
     case SLEEP: return "Standby nach";
     case SLEEP_DIM: return "Im Standby";
     case LEDS: return "Helligkeit";
@@ -407,6 +411,7 @@ const char *symbol(int item) {
     case SAVER_MOTIF: return LV_SYMBOL_HOME;
     case BACKGROUND: return LV_SYMBOL_DIRECTORY;
     case PET: return LV_SYMBOL_HOME;
+    case PET_STATUS: return LV_SYMBOL_OK;
     case SLEEP: return LV_SYMBOL_POWER;
     case SLEEP_DIM: return LV_SYMBOL_EYE_CLOSE;
     case LEDS: return LV_SYMBOL_CHARGE;
@@ -435,6 +440,7 @@ const char *icon(int item) {
     case SAVER_MOTIF: return "cat";
     case BACKGROUND: return "picture";
     case PET: return "paw";
+    case PET_STATUS: return "heart";
     case SLEEP: return "moon";
     case SLEEP_DIM: return "lamp";
     case LEDS: return "bulb_rays";
@@ -453,7 +459,7 @@ const char *icon(int item) {
 }
 
 bool isReadOnly(int item) {
-  return item == DEVICE_INFO;
+  return item == DEVICE_INFO || item == PET_STATUS;
 }
 
 bool isToggle(int item) {
@@ -470,6 +476,7 @@ String valueText(int item) {
       if (choice == 0) return "Finn";
       return choice > 0 ? pets::name(choice - 1) : values.pet;
     }
+    case PET_STATUS: return petcare::moodText();
     case BACKGROUND: {
       if (!values.background[0]) return "Aus";
       String name = values.background;
@@ -538,7 +545,7 @@ int valuePercent(int item) {
 String detailText(int item) {
   switch (item) {
     case SAVER_MOTIF: {
-      if (cat()) return "Tippen = Streicheln";
+      if (cat()) return "Tippen: streicheln, halten: füttern";
       if (gifs::count() == 0) return "Schoner ohne GIFs: Ringe";
       char text[40];
       snprintf(text, sizeof(text), "Schoner mit %d GIFs", gifs::count());
@@ -547,6 +554,16 @@ String detailText(int item) {
     case SCREENSAVER:
       if (!screensaverDelayMs()) return "kein Schoner";
       return "ohne Bedienung startet der GIF-Schoner";
+    case PET_STATUS: {
+      char text[48];
+      const int n = petcare::treats();
+      if (n >= petcare::TREAT_MAX) {
+        snprintf(text, sizeof(text), "%d Leckerlis (voll)", n);
+      } else {
+        snprintf(text, sizeof(text), "%d Leckerli%s, nächstes in %d", n, n == 1 ? "" : "s", petcare::stepsToNextTreat());
+      }
+      return text;
+    }
     case PET: {
       if (petChoice() < 0) return "Ordner fehlt";
       if (pets::count() == 0) return "eingebaut; weitere im Ordner pets";
@@ -761,6 +778,7 @@ void toJson(JsonObject out) {
   out["background"] = values.background;
   background::listJson(out["background_options"].to<JsonArray>());
   out["pet"] = values.pet;
+  petcare::toJson(out);
   pets::listJson(out["pet_options"].to<JsonArray>());
   // Knopf: je Modus {click, double, long} als Kennung ("mute", "macro:2" ...)
   JsonArray buttonsOut = out["buttons"].to<JsonArray>();

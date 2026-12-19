@@ -147,7 +147,8 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
   `pet` (Ordner in `pets/`, leer = eingebauter Finn), `buttons` (Encoder-Knopf: je Modus `{click, double, long}` mit Aktion `none`, `mute`, `mic_mute`, `play_pause`,
   `next`, `prev`, `zoom_reset` oder `macro:<Index>`);
   nur lesend: `*_options_*`, `background_options` (vorhandene Hintergründe), `led_palette` (am Gerät wählbare Farben),
-  `button_actions` (feste Aktionen mit Namen), `pet_options` (`[{id, name}]`, zuerst Finn)
+  `button_actions` (feste Aktionen mit Namen), `pet_options` (`[{id, name}]`, zuerst Finn),
+  `pet_mood` (Prozent), `pet_mood_text`, `pet_treats`, `pet_treat_max`
 - `set_macros` mit optionalem `remap` (neuer Index je altem Makro, -1 = gelöscht): die Knopf-Belegung zieht mit
 - Später (Live): `live` mit `volume`, `muted`, `app`
 - Die App gilt als verbunden, solange innerhalb von 5 s eine Nachricht kommt (`ping` alle 2 s);
@@ -244,11 +245,29 @@ Reihenfolge:
 1. ✅ Sprites (Katze: sitzen, blinzeln, gähnen, schlafen, Reaktionen), Schoner-Motiv „Katze“
    (dann dauerhaft der Startbildschirm, kein Schoner mehr), kleine Modus-Info beim Bedienen, Reaktionen auf die Bedienung, Schwindel, Streicheln
 2. ✅ Mehrere Tiere (siehe unten): Animationsliste festgelegt, Tier-System mit Finn + Test-Katze „Tiger“
-3. Stimmung + Leckerlis (in NVS, **ein gemeinsamer Stand für alle Tiere**), Füttern, zufällige Ereignisse,
-   Putzen/Laufen/Spielen – zunächst mit Ersatz-Animationen
+3. ✅ Stimmung + Leckerlis (in NVS, **ein gemeinsamer Stand für alle Tiere**), Füttern, Verhalten nach Laune
+   (`src/petcare.cpp`, siehe „Pflege“ unten) – zunächst mit Ersatz-Animationen.
+   Offen: zufällige Ereignisse (niesen, strecken, Schmetterling/Vogel, findet etwas), Laufen
 4. Uhrzeit/Datum von der App (Tageszeit, besondere Tage), App-Seite (Name, Statistik, Tier wählen/hochladen)
 5. Animationen für alle Tiere gesammelt erzeugen (PixelLab Tier 1)
 6. Später: Tamagotchi-Modus, Zubehör (vorerst zurückgestellt: bräuchte pro Bild einen Ankerpunkt am Kopf)
+
+### Pflege (Laune und Leckerlis)
+
+- **Laune** 20–100 (nie richtig traurig), Start 70. Sinkt um 1 je 5 min, solange das Tier wach und zu sehen ist
+  (Standby, Menü, GIF-Modus zählen nicht). Steigt: Streicheln +4 (höchstens +20 je 10 min), Füttern +15,
+  Benutzung +1 je 100 Schritte. Stufen: fröhlich ab 75, gelangweilt unter 45, dazwischen zufrieden.
+- **Verhalten nach Laune** (Aktionen von selbst): fröhlich alle 15–30 s Kunststück (Sterne), Spielen
+  (Wollknäuel), Umschauen, Gähnen; zufrieden alle 20–45 s Umschauen, Gähnen, ab und zu Spielen;
+  gelangweilt alle 25–50 s hinlegen und liegen bleiben (steht bei Bedienung erst auf), Gähnen.
+  Putzen nur mit eigener Animation.
+- **Leckerlis:** eins je 100 Drehschritte (Knopf-Aktion = 10 Schritte), höchstens 10; ein neues steigt kurz über
+  dem Kopf auf. **Füttern:** Display lang drücken (0,7 s, meldet sich schon beim Halten) → Leckerli liegt vor den
+  Pfoten und wird gefressen („Lecker! Noch N“). Nach 3 Leckerlis kurz hintereinander satt (dreht sich weg),
+  je 20 min wird eins verdaut. Ohne Leckerli: Hinweis mit den fehlenden Schritten.
+- Leckerli-Art je Tier (`pet.json` `"treat": "fish"` oder `"bone"`), Sprites in `tools/make_cat_sprites.py`.
+- Anzeige: Gerätemenü Modus → „Laune“ (mit Leckerlis), App-Karte Modus. Gespeichert höchstens einmal pro Minute
+  (Füttern sofort), NVS-Bereich `petcare`.
 
 ### Mehrere Tiere
 
