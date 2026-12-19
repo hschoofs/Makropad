@@ -58,6 +58,9 @@ export interface DeviceSettings {
   // Haustier: Ordner auf dem Laufwerk, "" = eingebauter Finn (fehlt bei aelterer Firmware)
   pet?: string;
   pet_options?: { id: string; name: string }[];
+  // Tiere automatisch wechseln: Abstand in Sekunden, 0 = aus (fehlt bei aelterer Firmware)
+  pet_swap_s?: number;
+  pet_swap_options_s?: number[];
   // Pflege (nur lesend): Laune in Prozent, Text, Leckerlis
   pet_mood?: number;
   pet_mood_text?: string;

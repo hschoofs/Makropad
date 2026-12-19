@@ -23,6 +23,7 @@ enum Item {
   BACKGROUND,
   PET,
   PET_STATUS,
+  PET_SWAP,
   SLEEP,
   SLEEP_DIM,
   LEDS,
@@ -48,7 +49,7 @@ struct Group {
   int count;
 };
 const Item DISPLAY_ITEMS[] = {BRIGHTNESS, SLEEP, SLEEP_DIM};
-const Item MODE_ITEMS[] = {SAVER_MOTIF, PET, PET_STATUS, BACKGROUND, SCREENSAVER};
+const Item MODE_ITEMS[] = {SAVER_MOTIF, PET, PET_SWAP, PET_STATUS, BACKGROUND, SCREENSAVER};
 const Item LED_ITEMS[] = {LEDS, LED_COLOR, LED_DURATION, LED_AMBIENT, LED_IDLE};
 const Item INPUT_ITEMS[] = {BTN_CLICK, BTN_DOUBLE, BTN_LONG, SCROLL_DIRECTION};
 const Item SYSTEM_ITEMS[] = {USB_DRIVE, DEVICE_INFO};
@@ -73,6 +74,11 @@ const uint32_t SLEEP_DELAYS_MS[] = {60000, 300000, 900000, 1800000, 3600000, 0};
 const char *const SLEEP_TEXTS[] = {"1 min", "5 min", "15 min", "30 min", "60 min", "Aus"};
 constexpr int SLEEP_COUNT = sizeof(SLEEP_DELAYS_MS) / sizeof(SLEEP_DELAYS_MS[0]);
 constexpr int SLEEP_DEFAULT_INDEX = 2;  // 15 min
+
+// Tiere automatisch wechseln (das alte laeuft aus dem Bild, das neue herein)
+const uint32_t PET_SWAP_MS[] = {0, 900000, 1800000, 3600000, 7200000, 14400000};
+const char *const PET_SWAP_TEXTS[] = {"Aus", "15 min", "30 min", "1 h", "2 h", "4 h"};
+constexpr int PET_SWAP_COUNT = sizeof(PET_SWAP_MS) / sizeof(PET_SWAP_MS[0]);
 
 constexpr int BRIGHTNESS_MIN = 5;  // darunter ist das Display praktisch schwarz
 constexpr int DIM_BRIGHTNESS = 10;  // gedimmter Ruhezustand
@@ -119,6 +125,7 @@ settings::Values values = {
     "",
     "",  // eingebauter Finn
     {},  // Knopf-Belegung: Standard in begin()
+    0,   // Tiere nicht automatisch wechseln
 };
 Mode menuMode = Mode::Volume;
 bool unsaved = false;
@@ -186,8 +193,23 @@ bool cat() {
 }
 
 // Eintraege, die mit den anderen Einstellungen nichts bewirken, werden im Menue ausgeblendet
+// Tiere fuer den Wechsel: "" = eingebauter Finn, dann die Ordner (ausser einem Ordner mit Finn selbst)
+int swapList(const char **out, int max) {
+  int n = 0;
+  if (n < max) out[n++] = "";
+  for (int i = 0; i < pets::count() && n < max; ++i) {
+    if (strcasecmp(pets::name(i), "Finn") == 0) continue;
+    out[n++] = pets::folder(i);
+  }
+  return n;
+}
+
 bool visible(Item item) {
   switch (item) {
+    case PET_SWAP: {
+      const char *list[2];
+      return cat() && swapList(list, 2) > 1;
+    }
     case BACKGROUND: return cat();
     case PET: return cat();
     case PET_STATUS: return cat();
@@ -305,6 +327,7 @@ void begin() {
   if (values.background[0] && !background::validName(values.background)) values.background[0] = '\0';
   prefs.getString("pet", values.pet, sizeof(values.pet));
   if (values.pet[0] && !pets::validFolder(values.pet)) values.pet[0] = '\0';
+  values.petSwapIndex = clampInt(prefs.getUChar("petswap", values.petSwapIndex), 0, PET_SWAP_COUNT - 1);
   prefs.end();
 }
 
@@ -325,6 +348,24 @@ uint32_t screensaverDelayMs() {
 
 uint32_t sleepDelayMs() {
   return SLEEP_DELAYS_MS[values.sleepIndex];
+}
+
+uint32_t petSwapMs() {
+  return PET_SWAP_MS[values.petSwapIndex];
+}
+
+bool nextPet() {
+  const char *list[17];
+  const int n = swapList(list, 17);
+  if (n < 2) return false;
+  int current = 0;  // Ordner-Finn oder fehlender Ordner: wie der eingebaute Finn
+  for (int i = 1; i < n; ++i) {
+    if (strcasecmp(list[i], values.pet) == 0) current = i;
+  }
+  setPet(list[(current + 1) % n]);
+  unsaved = true;
+  save();
+  return true;
 }
 
 uint8_t dimBrightness() {
@@ -387,6 +428,7 @@ const char *name(int item) {
     case BACKGROUND: return "Hintergrund";
     case PET: return "Haustier";
     case PET_STATUS: return "Laune";
+    case PET_SWAP: return "Tier wechseln";
     case SLEEP: return "Standby nach";
     case SLEEP_DIM: return "Im Standby";
     case LEDS: return "Helligkeit";
@@ -412,6 +454,7 @@ const char *symbol(int item) {
     case BACKGROUND: return LV_SYMBOL_DIRECTORY;
     case PET: return LV_SYMBOL_HOME;
     case PET_STATUS: return LV_SYMBOL_OK;
+    case PET_SWAP: return LV_SYMBOL_SHUFFLE;
     case SLEEP: return LV_SYMBOL_POWER;
     case SLEEP_DIM: return LV_SYMBOL_EYE_CLOSE;
     case LEDS: return LV_SYMBOL_CHARGE;
@@ -441,6 +484,7 @@ const char *icon(int item) {
     case BACKGROUND: return "picture";
     case PET: return "paw";
     case PET_STATUS: return "heart";
+    case PET_SWAP: return "hourglass";
     case SLEEP: return "moon";
     case SLEEP_DIM: return "lamp";
     case LEDS: return "bulb_rays";
@@ -477,6 +521,7 @@ String valueText(int item) {
       return choice > 0 ? pets::name(choice - 1) : values.pet;
     }
     case PET_STATUS: return petcare::moodText();
+    case PET_SWAP: return PET_SWAP_TEXTS[values.petSwapIndex];
     case BACKGROUND: {
       if (!values.background[0]) return "Aus";
       String name = values.background;
@@ -512,6 +557,7 @@ bool isOn(int item) {
     case SCREENSAVER: return screensaverDelayMs() != 0;
     case BACKGROUND: return values.background[0] != '\0';
     case SLEEP: return sleepDelayMs() != 0;
+    case PET_SWAP: return petSwapMs() != 0;
     case LEDS: return values.ledLevel > 0;
     case LED_AMBIENT: return values.ambientIndex > 0;
     case LED_IDLE: return values.ledIdle != LedIdle::Off;
@@ -528,6 +574,7 @@ int valuePercent(int item) {
     case BRIGHTNESS: return values.brightness;
     case SCREENSAVER: return values.saverIndex * 100 / (SAVER_COUNT - 1);
     case SLEEP: return values.sleepIndex * 100 / (SLEEP_COUNT - 1);
+    case PET_SWAP: return values.petSwapIndex * 100 / (PET_SWAP_COUNT - 1);
     case LEDS: return values.ledLevel;
     case LED_COLOR: return 100;  // voller Ring in der gewaehlten Farbe
     case LED_DURATION: return values.flashIndex * 100 / (FLASH_COUNT - 1);
@@ -571,6 +618,9 @@ String detailText(int item) {
       snprintf(text, sizeof(text), "%d weitere auf dem Laufwerk", pets::count());
       return text;
     }
+    case PET_SWAP:
+      if (!petSwapMs()) return "immer dasselbe Tier";
+      return "das Tier läuft hinaus, das nächste herein";
     case BACKGROUND: {
       if (backgroundChoice() < 0) return "Datei fehlt";
       if (background::count() == 0) return "Ordner backgrounds leer";
@@ -663,6 +713,9 @@ void adjust(int item, int delta) {
     case SLEEP:
       values.sleepIndex = clampInt(values.sleepIndex + step, 0, SLEEP_COUNT - 1);
       break;
+    case PET_SWAP:
+      values.petSwapIndex = clampInt(values.petSwapIndex + step, 0, PET_SWAP_COUNT - 1);
+      break;
     case LEDS:
       values.ledLevel = clampInt(values.ledLevel + delta, 0, 100);
       leds::onAction();  // Vorschau
@@ -745,6 +798,7 @@ void save() {
   prefs.putUChar("ledidle", (uint8_t)values.ledIdle);
   prefs.putString("bg", values.background);
   prefs.putString("pet", values.pet);
+  prefs.putUChar("petswap", values.petSwapIndex);
   prefs.putBytes("buttons", values.buttons, sizeof(values.buttons));
   prefs.end();
   unsaved = false;
@@ -778,6 +832,8 @@ void toJson(JsonObject out) {
   out["background"] = values.background;
   background::listJson(out["background_options"].to<JsonArray>());
   out["pet"] = values.pet;
+  out["pet_swap_s"] = PET_SWAP_MS[values.petSwapIndex] / 1000;
+  addOptions(out["pet_swap_options_s"].to<JsonArray>(), PET_SWAP_MS, PET_SWAP_COUNT);
   petcare::toJson(out);
   pets::listJson(out["pet_options"].to<JsonArray>());
   // Knopf: je Modus {click, double, long} als Kennung ("mute", "macro:2" ...)
@@ -832,6 +888,9 @@ void fromJson(JsonObjectConst in) {
   if (in["pet"].is<const char *>()) {
     const char *folder = in["pet"].as<const char *>();
     if (!folder[0] || pets::validFolder(folder)) setPet(folder);
+  }
+  if (in["pet_swap_s"].is<uint32_t>()) {
+    values.petSwapIndex = nearestIndex(PET_SWAP_MS, PET_SWAP_COUNT, in["pet_swap_s"].as<uint32_t>());
   }
   if (in["buttons"].is<JsonArrayConst>()) {
     JsonArrayConst rows = in["buttons"].as<JsonArrayConst>();

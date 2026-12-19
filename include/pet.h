@@ -25,6 +25,9 @@ void show();  // sichtbar machen, Katze wach und sitzend
 void hide();
 // Regelmaessig aufrufen, solange sichtbar (Animation)
 void update();
+// Statt update(), solange das Display im Standby ganz aus ist: zeichnet nichts, wechselt aber das Tier
+// (Einstellung "Tier wechseln") und laedt es, damit beim Aufwachen das neue Tier aufwacht
+void sleepTick();
 
 // Kleine Info oben (blendet nach kurzer Zeit aus)
 void info(const char *symbol, const char *text, lv_color_t color);

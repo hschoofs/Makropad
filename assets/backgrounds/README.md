@@ -67,6 +67,25 @@ python tools/make_garden_background.py assets/backgrounds/garden_80.png garden
 | `garden.gif` | Gerätefassung: 80×80, 96 Bilder à 100 ms (9,6 s Schleife), 108 Farben, 450 KB |
 | `garden_preview.gif` | Vorschau 240×240 mit Finn |
 
+## Sternennacht (`night`)
+
+Mondnacht in den Bergen: Himmel in drei Blautönen mit Sichelmond rechts oben, Berge, Tannen an den Seiten, Wiese
+auf Pfotenhöhe. Standbild mit PixelLab erzeugt wie der Garten (Variante 6 von 9). Bewegung berechnet: die
+9 Sterne aus dem Bild und 26 weitere funkeln einzeln (helle mit kleinem Kreuz), einmal pro Schleife zieht eine
+Sternschnuppe unter dem Mond durch, Glühwürmchen kreisen über der Wiese. Finn bläulich im Mondlicht, schwächerer
+Schatten:
+
+```
+python tools/make_night_background.py assets/backgrounds/night_80.png night --tint 5070C0,15 --shadow 30
+```
+
+| Datei | Inhalt |
+|---|---|
+| `night_80.png` | Standbild von PixelLab |
+| `night/frame_00..79.png` | alle Bilder der Animation |
+| `night.gif` | Gerätefassung: 80×80, 80 Bilder à 100 ms (8 s Schleife), 66 Farben, 93 KB |
+| `night_preview.gif` | Vorschau 240×240 mit Finn |
+
 Die Vorschauen zeigen Finn wie das Gerät nach links schauend (gilt ab dem Garten; ältere Vorschauen noch nach rechts).
 
 Erstellt mit PixelLab (https://pixellab.ai), Nutzung gemäß deren Nutzungsbedingungen.

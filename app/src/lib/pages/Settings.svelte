@@ -126,6 +126,7 @@
     if (seconds === 0) return "Aus";
     if (seconds < 60) return `${seconds} Sekunden`;
     const minutes = seconds / 60;
+    if (minutes >= 60 && minutes % 60 === 0) return minutes === 60 ? "1 Stunde" : `${minutes / 60} Stunden`;
     return minutes === 1 ? "1 Minute" : `${minutes} Minuten`;
   }
 </script>
@@ -233,6 +234,26 @@
               {/if}
             </select>
           </div>
+          {#if settings.pet_swap_options_s && settings.pet_options.filter((o) => o.id === "" || o.name !== "Finn").length > 1}
+            <div class="row">
+              <div class="row-icon"><Icon name="shuffle" size={18} /></div>
+              <div class="row-text">
+                <span class="row-name">Tier wechseln</span>
+                <span class="hint">
+                  Nach dieser Zeit läuft das Tier aus dem Bild und das nächste kommt herein (wenn es gerade nichts tut); im Schlaf wechselt es ohne Übergang
+                </span>
+              </div>
+              <select
+                class="input select"
+                value={settings.pet_swap_s ?? 0}
+                onchange={(e) => change("pet_swap_s", +e.currentTarget.value)}
+              >
+                {#each settings.pet_swap_options_s as s (s)}
+                  <option value={s}>{durationText(s)}</option>
+                {/each}
+              </select>
+            </div>
+          {/if}
         {/if}
         {#if settings.saver_content === "cat" && settings.pet_mood_text !== undefined}
           <div class="row">

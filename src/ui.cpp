@@ -420,7 +420,13 @@ void update() {
   // Schoner-Motiv geaendert (Menue oder App): Startbildschirm anpassen
   if (!saverActive && catWanted() != catShown) showHome();
   // Katze laeuft weiter, ausser das Display ist ganz aus
-  if (catShown && !(sleeping && !dimmed)) pet::update();
+  if (catShown) {
+    if (!(sleeping && !dimmed)) {
+      pet::update();
+    } else {
+      pet::sleepTick();
+    }
+  }
   if (sleeping) return;
 
   const uint32_t idle = now - lastActivity;

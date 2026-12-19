@@ -336,6 +336,14 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
   Modus heißt jetzt „Haustier“ statt „Katze“, Hinweise nennen das gewählte Tier. Ordner erzeugen mit
   `tools/make_pet.py` (`assets/pets/finn`, `assets/pets/tiger`, Aufbau in `assets/pets/README.md`). Geladen wird
   beim Schließen des Menüs; die Konsole zeigt eine Prüfsumme (Finn vom Laufwerk = eingebauter Finn).
+- **Tiere automatisch wechseln:** Einstellung „Tier wechseln“ (Aus / 15 min / 30 min / 1 h / 2 h / 4 h; Gerätemenü
+  Modus, App, Protokoll `pet_swap_s` / `pet_swap_options_s`). Ist die Zeit um und das Tier wach und untätig, steht es
+  auf und läuft in Blickrichtung aus dem Bild (`walk`, 2 Pixel pro Schritt); unsichtbar wird das nächste geladen
+  (eingebauter Finn, dann die Ordner; ein Ordner-Finn zählt nicht doppelt), es kommt von der anderen Seite herein und
+  setzt sich. Ohne `walk`: springen, wechseln, freuen. Im Schlaf (auch im Standby mit ausgeschaltetem Display)
+  ohne Übergang: das neue Tier schläft weiter bzw. wacht beim Bedienen auf. Bedienung unterbricht den Übergang (nächster Versuch beim
+  nächsten ruhigen Moment); lädt das neue Tier nicht innerhalb von 4 s, kommt das alte zurück. Laune und Leckerlis
+  gelten weiter für alle Tiere gemeinsam.
 
 **Animationsliste** (Pflicht = jedes Tier muss sie haben; sonst springt der Ersatz ein):
 
@@ -380,7 +388,8 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
   Schlaf abgedunkelt). Finns Aussehen pro Hintergrund als GIF-Kommentar: Position `finn_x/finn_y`, weicher Schatten
   unter den Pfoten `shadow`, Einfärbung im Licht der Szene `tint` (Werkzeuge: `--finn-x/--finn-y/--shadow/--tint`).
   Hintergründe: Weihnachtsbaum aus eigenem Foto (Lichterkette funkelt), Winterabend von PixelLab (Schneefall),
-  Garten von PixelLab (Wind in den Blättern, Pusteblumen-Samen; `tools/make_garden_background.py`).
+  Garten von PixelLab (Wind in den Blättern, Pusteblumen-Samen; `tools/make_garden_background.py`),
+  Sternennacht von PixelLab (Sterne funkeln, Sternschnuppe, Glühwürmchen; `tools/make_night_background.py`).
 - **Ablauf für neue Hintergründe aus eigenen Fotos:**
   1. Zwei Fotos von derselben Stelle auf Katzenhöhe (Handy aufgestützt, knapp über dem Boden): eins **mit** der echten
      Katze dort, wo Finn sitzen soll (Maßstab und Bodenhöhe), eins **ohne** Katze (daraus wird der Hintergrund).

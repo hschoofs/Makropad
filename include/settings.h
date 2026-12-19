@@ -43,6 +43,7 @@ struct Values {
   char pet[33];                     // Ordner in pets/, leer = eingebauter Finn
   // --- Encoder-Knopf ---
   uint8_t buttons[MODE_COUNT][buttons::PRESS_COUNT];  // Aktion je Modus und Druckart (buttons::Action)
+  uint8_t petSwapIndex;             // Tiere automatisch wechseln (Index in die Liste, 0 = aus)
 };
 
 // Gespeicherte Werte laden (ohne sie anzuwenden)
@@ -54,6 +55,11 @@ const Values &get();
 uint32_t screensaverDelayMs();
 // Standby nach so vielen ms ohne Bedienung: Finn schlaeft ein, Display gedimmt/aus, LEDs Standby-Effekt; 0 = nie
 uint32_t sleepDelayMs();
+// Tiere automatisch wechseln: Abstand in ms, 0 = aus
+uint32_t petSwapMs();
+// zum naechsten Tier wechseln (eingebauter Finn, dann die Ordner; ein Ordner-Finn zaehlt nicht doppelt).
+// false, wenn es kein anderes Tier gibt.
+bool nextPet();
 // Display-Helligkeit im gedimmten Standby (Prozent)
 uint8_t dimBrightness();
 // Akzentfarbe eines Modus (Display)

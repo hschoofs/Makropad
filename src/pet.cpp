@@ -67,7 +67,7 @@ int finnY = background::FINN_DEFAULT;
 // ---------- Ablaeufe ----------
 enum class Act : uint8_t {
   None, Happy, Annoyed, LookUp, LookDown, Zoom, Mute, Jump, Petted, Dizzy, Yawn, LookAround, FallAsleep, WakeUp,
-  Eat, Trick, Play, Bored, Groom, Stretch, Sneeze, Startle, WatchUp, WatchDown, Watch, Swat, Walk,
+  Eat, Trick, Play, Bored, Groom, Stretch, Sneeze, Startle, WatchUp, WatchDown, Watch, Swat, Walk, Leave, Arrive,
   Count
 };
 
@@ -119,6 +119,8 @@ const Seq SEQS[] = {
     {pets::LOOK, nullptr, 0, 1, false, 100},      // Watch: folgt der Feder (Bild nach Federhoehe, siehe buildPose)
     {pets::SWAT, nullptr, 0, 1, false, 80},       // Swat: tatzt nach der Feder (Ersatz: springt)
     {pets::WALK, nullptr, 0, 1, false, 90},       // Walk: Ablauf siehe walkPose (nur mit eigener Animation)
+    {pets::WALK, nullptr, 0, 1, false, 90},       // Leave: steht auf und laeuft aus dem Bild (Tier wechseln)
+    {pets::WALK, nullptr, 0, 1, false, 90},       // Arrive: laeuft herein und setzt sich
 };
 static_assert(sizeof(SEQS) / sizeof(SEQS[0]) == (int)Act::Count, "SEQS passt nicht zu Act");
 
@@ -166,6 +168,11 @@ uint16_t seqStepMs(Act a) {
 constexpr int WALK_STAND = 9;
 constexpr int WALK_RANGE = 8;
 constexpr int WALK_STEPS = 4 * WALK_RANGE;
+// Tiere wechseln: das alte laeuft in Blickrichtung hinaus, das neue kommt von der anderen Seite herein
+constexpr int WALK_FAST = 2;                   // Pixel pro Schritt
+constexpr int EXIT_PX = background::SIZE;      // danach ist das Tier sicher ganz draussen
+constexpr int EXIT_STEPS = EXIT_PX / WALK_FAST;
+constexpr uint32_t HIDDEN_MAX_MS = 4000;       // laedt das neue Tier nicht, kommt das alte zurueck
 
 bool canWalk() {
   return pets::has(pets::WALK) && pets::clip(pets::WALK).count > WALK_STAND;
@@ -174,6 +181,8 @@ bool canWalk() {
 int seqLength(Act a) {
   const Seq &s = SEQS[(int)a];
   if (a == Act::Walk) return 2 * WALK_STAND + WALK_STEPS;
+  if (a == Act::Leave) return WALK_STAND + EXIT_STEPS;
+  if (a == Act::Arrive) return EXIT_STEPS + 1 + WALK_STAND;
   if (s.steps) return s.stepCount;
   const int n = pets::clip(s.anim).count;
   if (s.hold) return 2 * n + s.hold;
@@ -300,9 +309,18 @@ void add(uint16_t id, int x, int y, uint8_t alpha = 255, uint8_t flip = 0) {
   if (opCount < MAX_OPS) ops[opCount++] = {id, (int8_t)(x + finnX), (int8_t)(y + finnY), alpha, flip};
 }
 
-// Beim Laufen: Versatz des Tiers und seines Schattens (sonst 0 bzw. -1 = Schatten wie im Tier angegeben)
+// Beim Laufen: Versatz des Tiers und seines Schattens (sonst Schatten wie im Tier angegeben)
 int poseDx = 0;
-int poseShadowX = -1;
+bool shadowMoved = false;
+int poseShadowX = 0;
+bool noShadow = false;  // Tier ist gerade ausserhalb des Bilds
+
+// Tiere wechseln
+uint32_t lastSwap = 0;
+bool swapping = false;       // gewechselt, das neue Tier soll hereinkommen
+bool swapAfterJump = false;  // Tier ohne "walk": nach dem Sprung wechseln
+bool petHidden = false;      // ausserhalb des Bilds, waehrend das neue Tier laedt
+uint32_t hiddenSince = 0;
 
 // Mitte des Koerpers (Bildschirm-Richtung) im Bild 'index', fuer das Umdrehen auf der Stelle
 int bodyCenter(uint16_t index) {
@@ -319,9 +337,58 @@ int bodyCenter(uint16_t index) {
   return pets::mirrored() ? pets::SIZE - 1 - c : c;
 }
 
+// Schrittbild k der Schrittfolge, um dx verschoben; umgedreht = gespiegelt, Koerper bleibt an seinem Platz
+void addWalking(const pets::Clip &c, int k, int dx, bool turned) {
+  const int cycle = c.count - WALK_STAND;
+  const int center = bodyCenter(c.frames[WALK_STAND]);
+  const int shift = turned ? 2 * center - (pets::SIZE - 1) : 0;
+  poseDx = dx;
+  add(c.frames[WALK_STAND + k % cycle], dx + shift, 0, 255, turned ? 1 : 0);
+  shadowMoved = true;
+  poseShadowX = center + dx;
+}
+
+constexpr int FORWARD = config::PET_FACE_LEFT ? -1 : 1;  // Blickrichtung auf dem Display
+
+void leavePose(int step) {
+  const pets::Clip &c = pets::clip(pets::WALK);
+  if (step < WALK_STAND) {
+    add(c.frames[step], 0, 0);
+    return;
+  }
+  const int k = step - WALK_STAND;
+  addWalking(c, k, FORWARD * min(WALK_FAST * (k + 1), EXIT_PX), false);
+}
+
+void arrivePose(int step) {
+  const pets::Clip &c = pets::clip(pets::WALK);
+  if (step > EXIT_STEPS) {
+    // hinsetzen: Aufstehen rueckwaerts
+    add(c.frames[constrain(WALK_STAND - 1 - (step - EXIT_STEPS - 1), 0, WALK_STAND - 1)], 0, 0);
+    return;
+  }
+  addWalking(c, step, -FORWARD * WALK_FAST * (EXIT_STEPS - step), false);
+}
+
+// Zum naechsten Tier wechseln; ist das alte hinausgelaufen, bleibt das Bild leer, bis das neue geladen ist
+void swapPet(uint32_t now, bool walkedOut) {
+  lastSwap = now;
+  if (settings::nextPet()) {
+    swapping = true;
+    petHidden = walkedOut;
+    hiddenSince = now;
+  } else if (walkedOut) {
+    start(Act::Arrive, now);  // kein anderes Tier: das alte kommt zurueck
+  }
+}
+
+bool swapDue(uint32_t now) {
+  const uint32_t every = settings::petSwapMs();
+  return every != 0 && now - lastSwap >= every && visitor == Visitor::None;
+}
+
 void walkPose(int step) {
   const pets::Clip &c = pets::clip(pets::WALK);
-  const int cycle = c.count - WALK_STAND;
   if (step < WALK_STAND || step >= WALK_STAND + WALK_STEPS) {
     // aufstehen bzw. hinsetzen (rueckwaerts)
     const int i = step < WALK_STAND ? step : 2 * WALK_STAND + WALK_STEPS - 1 - step;
@@ -339,13 +406,7 @@ void walkPose(int step) {
   } else {
     pos = -WALK_RANGE + (k - 3 * WALK_RANGE + 1);
   }
-  const uint16_t img = c.frames[WALK_STAND + k % cycle];
-  const int center = bodyCenter(c.frames[WALK_STAND]);
-  poseDx = (config::PET_FACE_LEFT ? -pos : pos);
-  // umgedreht: das Bild wird um seine Mitte gespiegelt, der Koerper soll aber an seinem Platz bleiben
-  const int shift = turned ? 2 * center - (pets::SIZE - 1) : 0;
-  add(img, poseDx + shift, 0, 255, turned ? 1 : 0);
-  poseShadowX = center + poseDx;
+  addWalking(c, k, FORWARD * pos, turned);
 }
 
 // Deckkraft fuer etwas, das ueber p = 0..1 lebt: einblenden bis fadeIn, ausblenden ab 1 - fadeOut
@@ -532,7 +593,8 @@ void buildPose(uint32_t now);
 
 void build(uint32_t now) {
   poseDx = 0;
-  poseShadowX = -1;
+  shadowMoved = false;
+  noShadow = false;
   buildPose(now);
   // Einblendungen zuletzt, damit sie ueber dem Tier liegen
   if (!asleep) {
@@ -568,7 +630,10 @@ void buildPose(uint32_t now) {
         again = false;
       } else {
         act = Act::None;
-        if (finished == Act::FallAsleep) {
+        if (finished == Act::Leave || (finished == Act::Jump && swapAfterJump)) {
+          swapAfterJump = false;
+          swapPet(now, finished == Act::Leave);
+        } else if (finished == Act::FallAsleep) {
           asleep = true;
           sleepStart = now;
         } else if (finished == Act::WakeUp && queued != Act::None) {
@@ -584,12 +649,34 @@ void buildPose(uint32_t now) {
     }
   }
 
-  // Von selbst: einschlafen, ab und zu gaehnen oder umschauen
+  // Tier ist hinausgelaufen: leeres Bild, bis das neue geladen ist (siehe frame())
+  if (petHidden) {
+    if (act != Act::None) {
+      petHidden = false;  // Bedienung: das Tier ist sofort wieder da
+    } else if (now - hiddenSince > HIDDEN_MAX_MS) {
+      petHidden = false;
+      swapping = false;
+      start(canWalk() ? Act::Arrive : Act::Happy, now);
+    } else {
+      noShadow = true;
+      return;
+    }
+  }
+
+  // Von selbst: einschlafen, Tier wechseln, ab und zu gaehnen oder umschauen
   if (act == Act::None && !asleep) {
     // Finn schlaeft, wenn der Standby beginnt (Einstellung "Standby nach"; 0 = bleibt wach)
     const uint32_t sleepAfter = settings::sleepDelayMs();
     if (sleepAfter != 0 && now - lastInteraction >= sleepAfter) {
       start(Act::FallAsleep, now);
+    } else if (swapDue(now)) {
+      // laeuft hinaus (ohne eigenes "walk": springt), dann kommt das naechste Tier
+      if (canWalk()) {
+        start(Act::Leave, now);
+      } else {
+        swapAfterJump = true;
+        start(Act::Jump, now);
+      }
     } else if ((int32_t)(now - nextIdleAction) >= 0) {
       const Choice c = chooseIdle(now);
       if (c.visitor != Visitor::None) {
@@ -624,6 +711,11 @@ void buildPose(uint32_t now) {
   }
 
   if (asleep) {
+    // Tier wechseln im Schlaf: ohne Uebergang, das neue Tier schlaeft weiter (laedt beim naechsten Bild)
+    if (act == Act::None && swapDue(now)) {
+      lastSwap = now;
+      settings::nextPet();
+    }
     const pets::Clip &sleep = pets::clip(pets::SLEEP);
     const int step = ((now - sleepStart) / SLEEP_FRAME_MS) % max(sleep.count - 1, 1);  // letztes Bild = erstes
     add(sleep.frames[step], 0, 0);
@@ -661,6 +753,14 @@ void buildPose(uint32_t now) {
   const int step = min<int>(t / seqStepMs(act), seqLength(act) - 1);
   if (act == Act::Walk) {
     walkPose(step);
+    return;
+  }
+  if (act == Act::Leave) {
+    leavePose(step);
+    return;
+  }
+  if (act == Act::Arrive) {
+    arrivePose(step);
     return;
   }
   add(seqFrame(act, step), 0, 0);
@@ -714,7 +814,8 @@ void applyTint() {
 void drawShadow() {
   const int pct = background::shadowPercent();
   if (!pct) return;
-  const int cx = finnX + (poseShadowX >= 0 ? poseShadowX : pets::shadowX());
+  if (noShadow) return;
+  const int cx = finnX + (shadowMoved ? poseShadowX : pets::shadowX());
   const int cy = finnY + pets::shadowY();
   const int rx = max(pets::shadowRadius(), 1);
   for (int y = cy - SHADOW_RY; y <= cy + SHADOW_RY; ++y) {
@@ -806,11 +907,19 @@ void frame(uint32_t now, bool force) {
   if (pets::update() || pets::revision() != petRevision) {
     // anderes Tier: laufenden Ablauf beenden (die Bilder passen nicht mehr), Farben neu berechnen
     petRevision = pets::revision();
-    act = Act::None;
+    // Einschlafen und Aufwachen laufen mit dem neuen Tier weiter (Wechsel im Schlaf)
+    if (act != Act::FallAsleep && act != Act::WakeUp) act = Act::None;
     queued = Act::None;
     again = false;
     lookRevision = 0;
     bgChanged = true;
+    lastSwap = now;  // auch bei Wahl von Hand: der naechste Wechsel erst nach der vollen Zeit
+    if (swapping) {
+      // automatischer Wechsel: das neue Tier kommt herein (ohne eigenes "walk": freut sich)
+      swapping = false;
+      petHidden = false;
+      start(canWalk() ? Act::Arrive : Act::Happy, now);
+    }
   }
   if (background::revision() != lookRevision) {
     lookRevision = background::revision();
@@ -956,6 +1065,17 @@ void hide() {
 void update() {
   if (!layer || lv_obj_has_flag(layer, LV_OBJ_FLAG_HIDDEN)) return;
   frame(millis(), false);
+}
+
+void sleepTick() {
+  if (!layer) return;
+  const uint32_t now = millis();
+  // Display aus: das Tier schlaeft (bzw. ist beim Einschlafen stehen geblieben)
+  if (swapDue(now)) {
+    lastSwap = now;
+    settings::nextPet();
+  }
+  pets::update();  // unsichtbar laden; frame() gleicht beim Aufwachen Farben und Stand ab
 }
 
 void info(const char *symbol, const char *text, lv_color_t color) {
