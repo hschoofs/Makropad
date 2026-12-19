@@ -276,7 +276,7 @@ Reihenfolge:
 - **Streicheln:** das Tier schließt die Augen und schmiegt sich an (`petted`, neu erzeugt); vier Herzen mit Glanz
   ploppen nacheinander über dem Kopf auf (erst klein, dann groß), steigen schaukelnd und verblassen.
 - **Schlaf:** „Z“ in drei Größen steigen abwechselnd vom Kopf zur Bildmitte auf, wachsen, schaukeln, blenden ein und aus.
-- **Drehen (alle Modi):** eine rosa Feder hängt an einem Faden vor dem Tier und wandert mit jedem Rastschritt hoch/runter
+- **Drehen (alle Modi):** eine türkise Feder (8×17, Kiel oben, schräge Äste, Spitze unten) hängt an einem Faden vor dem Tier und wandert mit jedem Rastschritt hoch/runter
   (lauter bzw. hineinzoomen = hoch, beim Scrollen in Scrollrichtung)
   (3 Pixel, zwischen Ohren und Pfoten). Das Tier folgt ihr mit dem Kopf (Bild aus `look` nach Federhöhe), tatzt
   ab und zu danach, wenn sie tief hängt (`swat`), und einmal, wenn sie still hängt. 4 s nach dem letzten Drehen
@@ -318,7 +318,7 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
   (nahtlose Übergänge), Pfoten auf gleicher Höhe. „look“: Bilder 1–3 hoch, 5–7 runter. „sleep“ beginnt mit dem
   letzten Bild von „lie_down“. Takt kommt aus der Firmware, `pet.json` darf ihn überschreiben.
 - **`pet.json`:** Name, Pfotenhöhe, Schattenbreite, LED-Farbe beim Streicheln, Leckerli-Art (Fisch, Knochen …),
-  ob „walk“ gespiegelt werden darf, optional Takt je Animation.
+  optional Takt je Animation.
 - **Effekte** (Herzen, Sterne, Z, Wollknäuel, Leckerli, Schmetterling) gehören nicht zum Tier, sie gelten für alle.
 - **Test-Tier:** die gezeichnete Test-Katze aus `tools/make_cat_sprites.py` – prüft das Wechseln ohne PixelLab.
 - **Blickrichtung:** alle Tiere schauen auf dem Display nach links (`config::PET_FACE_LEFT`); Bilder werden beim
@@ -357,7 +357,7 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
 | groom | putzt sich | zufällig, gute Laune | nein | idle | ✅ |
 | stretch | streckt sich | nach dem Aufwachen | nein | yawn | ✅ |
 | sneeze | niest | selten zufällig | nein | hop | ✅ |
-| walk | läuft seitlich | Spielen, zum Rand und zurück | nein | hop | – |
+| walk | Bilder 0–8 steht auf (8 = steht), ab 9 Schrittfolge (Schleife) | zufällig bei guter/normaler Laune: steht auf, läuft 8 px vor, dreht um (Bild gespiegelt), 16 px zurück, dreht um, zur Mitte, setzt sich | nein | – (ohne eigene: läuft nicht) | ✅ |
 | play | spielt mit dem Wollknäuel | viel Drehen, gute Laune | nein | happy | ✅ |
 | trick | Kunststück | sehr gute Laune, Meilenstein | nein | hop | ✅ |
 | bored | liegt gelangweilt | Stimmung niedrig | nein | lie_down (letztes Bild halten) | ✅ |

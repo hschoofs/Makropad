@@ -1,7 +1,7 @@
 // Automatisch erzeugt von tools/make_cat_sprites.py - nicht von Hand bearbeiten.
 #include "cat_sprites.h"
 
-const uint32_t CAT_PALETTE[CAT_PALETTE_SIZE] = {0x000000, 0x6B3410, 0xF2922E, 0xC8641C, 0xFFE0B0, 0xFF8FA3, 0x7ED957, 0x141414, 0xFFFFFF, 0xFF4D6D, 0x5B8CFF, 0x3457C9, 0xFFD84D, 0xB8D4FF, 0xA7AEB8, 0xD8F0FF, 0xB8204A, 0xFFB3C6, 0x2B2F55, 0x8C8478};
+const uint32_t CAT_PALETTE[CAT_PALETTE_SIZE] = {0x000000, 0x6B3410, 0xF2922E, 0xC8641C, 0xFFE0B0, 0xFF8FA3, 0x7ED957, 0x141414, 0xFFFFFF, 0xFF4D6D, 0x5B8CFF, 0x3457C9, 0xFFD84D, 0xB8D4FF, 0xA7AEB8, 0xD8F0FF, 0xB8204A, 0xFFB3C6, 0x2B2F55, 0x8C8478, 0x9BE7DF, 0x3FB8AF, 0x1F6F78, 0xD8F4F0, 0xFFF4DC};
 
 static const uint8_t body_px[] = {
     0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -177,8 +177,11 @@ static const uint8_t z_l_px[] = {
     13, 13, 13, 13, 18, 18, 18, 18, 18, 18,
 };
 static const uint8_t feather_px[] = {
-    0, 0, 19, 0, 0, 0, 0, 19, 0, 0, 0, 17, 9, 9, 0, 17, 9, 16, 9, 9, 17, 9, 16, 9, 16, 17, 9, 16, 9, 16, 0, 9,
-    16, 9, 16, 0, 9, 16, 9, 0, 0, 0, 16, 0, 0,
+    0, 0, 19, 0, 0, 0, 0, 0, 0, 0, 19, 0, 0, 0, 0, 0, 0, 23, 24, 23, 0, 0, 0, 0, 23, 0, 24, 21, 23, 0, 0, 0,
+    0, 20, 24, 21, 22, 0, 0, 0, 20, 21, 24, 20, 21, 22, 0, 0, 21, 20, 24, 21, 20, 22, 0, 0, 20, 21, 20, 24, 21, 21, 22, 0,
+    0, 21, 0, 24, 20, 21, 22, 0, 20, 21, 21, 24, 21, 20, 22, 0, 0, 20, 21, 24, 21, 21, 22, 0, 0, 0, 20, 21, 24, 21, 22, 0,
+    0, 0, 21, 20, 24, 21, 22, 0, 0, 0, 0, 20, 24, 21, 22, 0, 0, 0, 0, 21, 24, 22, 0, 0, 0, 0, 0, 0, 21, 22, 0, 0,
+    0, 0, 0, 0, 22, 0, 0, 0,
 };
 static const uint8_t thread_px[] = {
     19, 19, 19, 19,
@@ -329,7 +332,7 @@ const CatPart CAT_PARTS[CAT_PART_COUNT] = {
     {4, 5, z_s_px},  // CAT_Z_S
     {5, 6, z_m_px},  // CAT_Z_M
     {6, 7, z_l_px},  // CAT_Z_L
-    {5, 9, feather_px},  // CAT_FEATHER
+    {8, 17, feather_px},  // CAT_FEATHER
     {1, 4, thread_px},  // CAT_THREAD
     {6, 6, yarn_a_px},  // CAT_YARN_A
     {6, 6, yarn_b_px},  // CAT_YARN_B

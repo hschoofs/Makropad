@@ -17,6 +17,8 @@ und werden nicht hochgeladen). Den Ordner für das Laufwerk erzeugt `python tool
     bäumte sich verdreht auf; anheben geht nicht, die Ohren reichen bis an den oberen Rand)
   - Ereignisse eat, groom, stretch, sneeze, play, trick, startle: von der Grundfigur zurück zur Grundfigur, gleiche
     Beschreibungen wie bei Finn (eat und stretch im zweiten Versuch); bored: ohne Endbild, legt sich flach hin
+  - zoom, dizzy, yawn: von der Grundfigur zurück zur Grundfigur
+  - walk: wie bei Finn (steht auf ohne Endbild, Bild 7 als Stehbild; Schrittfolge vom Stehbild zum Stehbild)
   - look: aus zwei Animationen zusammengesetzt (Kopf hoch, Kopf runter; je Bilder 2–4), Bilder 1–3 hoch, 5–7 runter
 - idle (Blinzeln) erzeugt `make_pet.py` selbst aus der Grundfigur.
 - PixelLab hat Rani zu blass gemalt: `make_pet.py` (`rani_color`) macht beim Export die Pfirsich-Flecken kräftiger und

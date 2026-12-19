@@ -50,7 +50,7 @@ struct Op {
   uint16_t id;
   int8_t x, y;
   uint8_t alpha;  // 255 = deckend; Effekte koennen ein- und ausblenden
-  uint8_t pad;    // immer 0 (Ebenen werden mit memcmp verglichen)
+  uint8_t flip;   // 1 = Bild des Tiers zusaetzlich spiegeln (umgedreht beim Laufen); Effekte: 0
 };
 constexpr int MAX_OPS = 24;
 Op ops[MAX_OPS];
@@ -67,7 +67,7 @@ int finnY = background::FINN_DEFAULT;
 // ---------- Ablaeufe ----------
 enum class Act : uint8_t {
   None, Happy, Annoyed, LookUp, LookDown, Zoom, Mute, Jump, Petted, Dizzy, Yawn, LookAround, FallAsleep, WakeUp,
-  Eat, Trick, Play, Bored, Groom, Stretch, Sneeze, Startle, WatchUp, WatchDown, Watch, Swat,
+  Eat, Trick, Play, Bored, Groom, Stretch, Sneeze, Startle, WatchUp, WatchDown, Watch, Swat, Walk,
   Count
 };
 
@@ -118,6 +118,7 @@ const Seq SEQS[] = {
     {pets::LOOK, WATCH_DOWN, sizeof(WATCH_DOWN), 1, false, 260},  // WatchDown: Vogel am Boden
     {pets::LOOK, nullptr, 0, 1, false, 100},      // Watch: folgt der Feder (Bild nach Federhoehe, siehe buildPose)
     {pets::SWAT, nullptr, 0, 1, false, 80},       // Swat: tatzt nach der Feder (Ersatz: springt)
+    {pets::WALK, nullptr, 0, 1, false, 90},       // Walk: Ablauf siehe walkPose (nur mit eigener Animation)
 };
 static_assert(sizeof(SEQS) / sizeof(SEQS[0]) == (int)Act::Count, "SEQS passt nicht zu Act");
 
@@ -159,8 +160,20 @@ uint16_t seqStepMs(Act a) {
   return c.stepMs ? c.stepMs : SEQS[(int)a].stepMs;
 }
 
+// Laufen: "walk" Bilder 0-8 = aufstehen (0 = Grundhaltung, 8 = steht), ab 9 = Schrittfolge (Schleife).
+// Ablauf: aufstehen, WALK_RANGE Schritte vorwaerts, umdrehen, 2 * WALK_RANGE zurueck, umdrehen,
+// WALK_RANGE bis zur Mitte, hinsetzen. Pro Schritt ein Pixel.
+constexpr int WALK_STAND = 9;
+constexpr int WALK_RANGE = 8;
+constexpr int WALK_STEPS = 4 * WALK_RANGE;
+
+bool canWalk() {
+  return pets::has(pets::WALK) && pets::clip(pets::WALK).count > WALK_STAND;
+}
+
 int seqLength(Act a) {
   const Seq &s = SEQS[(int)a];
+  if (a == Act::Walk) return 2 * WALK_STAND + WALK_STEPS;
   if (s.steps) return s.stepCount;
   const int n = pets::clip(s.anim).count;
   if (s.hold) return 2 * n + s.hold;
@@ -208,12 +221,14 @@ struct Choice {
 
 Choice chooseIdle(uint32_t now) {
   const uint8_t groom = pets::has(pets::GROOM) ? 2 : 0;
+  const uint8_t walk = canWalk() ? 2 : 0;
   const bool rested = now - lastInteraction >= NAP_AFTER_MS;  // lange in Ruhe gelassen
   const Choice happy[] = {{Act::Trick, 3}, {Act::Play, 3}, {Act::LookAround, 2}, {Act::Yawn, 1},
-                          {Act::Groom, groom}, {Act::Stretch, 1}, {Act::Sneeze, 1},
+                          {Act::Groom, groom}, {Act::Stretch, 1}, {Act::Sneeze, 1}, {Act::Walk, walk},
                           {Act::None, 1, Visitor::Sock}};
   const Choice content[] = {{Act::LookAround, 3}, {Act::Yawn, 2}, {Act::Play, 1}, {Act::Groom, groom},
-                            {Act::Stretch, 1}, {Act::Sneeze, 1}, {Act::FallAsleep, uint8_t(rested ? 1 : 0)},
+                            {Act::Stretch, 1}, {Act::Sneeze, 1}, {Act::Walk, uint8_t(walk / 2)},
+                            {Act::FallAsleep, uint8_t(rested ? 1 : 0)},
                             {Act::None, 1, Visitor::Sock}};
   const Choice bored[] = {{Act::Bored, 4}, {Act::Yawn, 3}, {Act::LookAround, 1}, {Act::Stretch, 1},
                           {Act::FallAsleep, uint8_t(rested ? 2 : 0)},
@@ -281,8 +296,56 @@ void interact(uint32_t now, Act wanted) {
 }
 
 // x, y relativ zu Finns linker oberer Ecke
-void add(uint16_t id, int x, int y, uint8_t alpha = 255) {
-  if (opCount < MAX_OPS) ops[opCount++] = {id, (int8_t)(x + finnX), (int8_t)(y + finnY), alpha, 0};
+void add(uint16_t id, int x, int y, uint8_t alpha = 255, uint8_t flip = 0) {
+  if (opCount < MAX_OPS) ops[opCount++] = {id, (int8_t)(x + finnX), (int8_t)(y + finnY), alpha, flip};
+}
+
+// Beim Laufen: Versatz des Tiers und seines Schattens (sonst 0 bzw. -1 = Schatten wie im Tier angegeben)
+int poseDx = 0;
+int poseShadowX = -1;
+
+// Mitte des Koerpers (Bildschirm-Richtung) im Bild 'index', fuer das Umdrehen auf der Stelle
+int bodyCenter(uint16_t index) {
+  const uint8_t *src = pets::frame(index);
+  int lo = pets::SIZE, hi = -1;
+  for (int y = 0; y < pets::SIZE; ++y)
+    for (int x = 0; x < pets::SIZE; ++x)
+      if (src[y * pets::SIZE + x]) {
+        lo = min(lo, x);
+        hi = max(hi, x);
+      }
+  if (hi < 0) return pets::SIZE / 2;
+  const int c = (lo + hi) / 2;
+  return pets::mirrored() ? pets::SIZE - 1 - c : c;
+}
+
+void walkPose(int step) {
+  const pets::Clip &c = pets::clip(pets::WALK);
+  const int cycle = c.count - WALK_STAND;
+  if (step < WALK_STAND || step >= WALK_STAND + WALK_STEPS) {
+    // aufstehen bzw. hinsetzen (rueckwaerts)
+    const int i = step < WALK_STAND ? step : 2 * WALK_STAND + WALK_STEPS - 1 - step;
+    add(c.frames[constrain(i, 0, WALK_STAND - 1)], 0, 0);
+    return;
+  }
+  const int k = step - WALK_STAND;
+  int pos;  // Pixel in Blickrichtung
+  bool turned = false;
+  if (k < WALK_RANGE) {
+    pos = k + 1;
+  } else if (k < 3 * WALK_RANGE) {
+    pos = WALK_RANGE - (k - WALK_RANGE + 1);
+    turned = true;
+  } else {
+    pos = -WALK_RANGE + (k - 3 * WALK_RANGE + 1);
+  }
+  const uint16_t img = c.frames[WALK_STAND + k % cycle];
+  const int center = bodyCenter(c.frames[WALK_STAND]);
+  poseDx = (config::PET_FACE_LEFT ? -pos : pos);
+  // umgedreht: das Bild wird um seine Mitte gespiegelt, der Koerper soll aber an seinem Platz bleiben
+  const int shift = turned ? 2 * center - (pets::SIZE - 1) : 0;
+  add(img, poseDx + shift, 0, 255, turned ? 1 : 0);
+  poseShadowX = center + poseDx;
 }
 
 // Deckkraft fuer etwas, das ueber p = 0..1 lebt: einblenden bis fadeIn, ausblenden ab 1 - fadeOut
@@ -333,18 +396,19 @@ void addHearts(uint32_t now) {
 // Haengt vor dem Tier, wandert mit jedem Rastschritt hoch/runter; das Tier folgt ihr mit dem Kopf und tatzt ab und zu.
 constexpr uint32_t TOY_MS = 4000;          // so lange nach dem letzten Drehen bleibt sie
 constexpr int TOY_STEP = 3;                // Pixel je Rastschritt
-constexpr int TOY_DX = 10;                 // linke Kante vor dem Kopf (fuer ein nach rechts schauendes Tier)
+constexpr int TOY_DX = 7;                  // linke Kante vor dem Kopf (fuer ein nach rechts schauendes Tier)
 constexpr uint32_t SWAT_PAUSE_MS = 2200;   // mindestens so lange zwischen zwei Tatzen
 uint32_t toyLast = 0;
 bool toyOn = false;
-float toyY = 0;      // Oberkante der Feder
+float toyY = 0;      // Mitte der Feder (senkrecht)
 int toyTarget = 0;
 uint32_t toyTick = 0;
 uint32_t nextSwat = 0;
 bool restSwatDone = false;
 
-int toyMin() { return pets::headY() - 8; }
-int toyMax() { return pets::shadowY() - 12; }
+constexpr int FEATHER_QUILL_X = 2;  // Spalte des Kiels im Bild der Feder (dort haengt der Faden)
+int toyMin() { return pets::headY() - 4; }
+int toyMax() { return pets::shadowY() - 3 - CAT_PARTS[CAT_FEATHER].h / 2; }  // Spitze knapp ueber dem Boden
 bool toyActive(uint32_t now) { return toyOn && now - toyLast < TOY_MS; }
 
 void addToy(uint32_t now) {
@@ -358,11 +422,11 @@ void addToy(uint32_t now) {
   const float lag = toyTarget - toyY;
   toyY += lag * min(0.35f * dt, 1.0f);
   const int sway = (int)lroundf(1.2f * sinf(now / 260.0f) - constrain(lag * 0.3f, -2.0f, 2.0f));
-  const int y = (int)lroundf(toyY);
+  const int y = (int)lroundf(toyY) - CAT_PARTS[CAT_FEATHER].h / 2;
   const int fx = config::PET_FACE_LEFT ? pets::headX() - TOY_DX - CAT_PARTS[CAT_FEATHER].w + 1 + sway
                                        : pets::headX() + TOY_DX + sway;
   // Faden von oben bis zum Kiel
-  const int threadX = fx + CAT_PARTS[CAT_FEATHER].w / 2;
+  const int threadX = fx + FEATHER_QUILL_X;
   const int threadH = CAT_PARTS[CAT_THREAD].h;
   for (int ty = y - threadH; ty > -finnY - threadH; ty -= threadH) add(EFFECT | CAT_THREAD, threadX, ty);
   add(EFFECT | CAT_FEATHER, fx, y);
@@ -372,7 +436,7 @@ void addToy(uint32_t now) {
 uint16_t watchFrame() {
   const pets::Clip &look = pets::clip(pets::LOOK);
   if (!pets::has(pets::LOOK) || look.count < 8) return look.frames[0];
-  const int rel = (int)lroundf(toyY) + 4 - pets::headY();  // Federmitte gegenueber dem Kopf
+  const int rel = (int)lroundf(toyY) - pets::headY();  // Federmitte gegenueber dem Kopf
   int f = 0;
   if (rel < -2) {
     f = min(3, 1 + (-rel - 2) / 4);
@@ -467,6 +531,8 @@ void addVisitor(uint32_t now) {
 void buildPose(uint32_t now);
 
 void build(uint32_t now) {
+  poseDx = 0;
+  poseShadowX = -1;
   buildPose(now);
   // Einblendungen zuletzt, damit sie ueber dem Tier liegen
   if (!asleep) {
@@ -593,6 +659,10 @@ void buildPose(uint32_t now) {
 
   const uint32_t t = now - actStart;
   const int step = min<int>(t / seqStepMs(act), seqLength(act) - 1);
+  if (act == Act::Walk) {
+    walkPose(step);
+    return;
+  }
   add(seqFrame(act, step), 0, 0);
 
   const int hx = pets::headX();
@@ -644,7 +714,7 @@ void applyTint() {
 void drawShadow() {
   const int pct = background::shadowPercent();
   if (!pct) return;
-  const int cx = finnX + pets::shadowX();
+  const int cx = finnX + (poseShadowX >= 0 ? poseShadowX : pets::shadowX());
   const int cy = finnY + pets::shadowY();
   const int rx = max(pets::shadowRadius(), 1);
   for (int y = cy - SHADOW_RY; y <= cy + SHADOW_RY; ++y) {
@@ -702,7 +772,7 @@ void render(bool dark) {
       }
     } else {
       const uint8_t *src = pets::frame(op.id);
-      const bool flip = pets::mirrored();
+      const bool flip = pets::mirrored() != (op.flip != 0);
       for (int y = 0; y < pets::SIZE; ++y) {
         const int cy = op.y + y;
         if (cy < 0 || cy >= CANVAS) continue;
@@ -923,7 +993,7 @@ void playToy(int dir) {
   const uint32_t now = millis();
   interact(now, Act::None);
   if (!toyActive(now)) {
-    toyY = pets::headY() - 2;
+    toyY = pets::headY() + 2;
     toyTarget = (int)toyY;
     toyTick = now;
   }
@@ -937,7 +1007,7 @@ void playToy(int dir) {
     return;
   }
   // Feder in Pfotenhoehe: ab und zu danach tatzen
-  if (act == Act::Watch && toyTarget > pets::headY() + 8 && (int32_t)(now - nextSwat) >= 0 && random(3) == 0) {
+  if (act == Act::Watch && toyTarget > pets::headY() + 12 && (int32_t)(now - nextSwat) >= 0 && random(3) == 0) {
     nextSwat = now + SWAT_PAUSE_MS;
     start(Act::Swat, now);
     after = Act::Watch;

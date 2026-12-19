@@ -40,6 +40,11 @@ PALETTE = {
     "H": (17, 0xFFB3C6),  # Herz Glanz, Feder hell
     "n": (18, 0x2B2F55),  # Schlaf-Z Schatten
     "q": (19, 0x8C8478),  # Faden, Federkiel
+    "t": (20, 0x9BE7DF),  # Feder hell (Aeste)
+    "T": (21, 0x3FB8AF),  # Feder
+    "u": (22, 0x1F6F78),  # Feder dunkel (Rand, Spitze)
+    "w": (23, 0xD8F4F0),  # Flaum am Federansatz
+    "a": (24, 0xFFF4DC),  # Federschaft
 }
 
 CANVAS_W, CANVAS_H = 56, 44
@@ -318,7 +323,26 @@ Z_S = ["WWWW", "..Z.", ".Z..", "ZZZZ"]
 Z_M = ["WWWWW", "...Z.", "..Z..", ".Z...", "ZZZZZ"]
 Z_L = ["WWWWWW", "....Z.", "...Z..", "..Z...", ".Z....", "ZZZZZZ"]
 # Spielzeug beim Scrollen: rosa Feder, haengt am Kiel; der Faden wird in der Firmware gezogen
-FEATHER = ["..q..", "..q..", ".HRR.", "HRhRR", "HRhRh", "HRhRh", ".RhRh", ".RhR.", "..h.."]
+# haengt am Kiel (oben, Spalte 2), Spitze unten; schraege Aeste, Kerbe links, Flaum am Ansatz
+FEATHER = [
+    "..q.....",
+    "..q.....",
+    ".waw....",
+    "w.aTw...",
+    ".taTu...",
+    "tTatTu..",
+    "TtaTtu..",
+    "tTtaTTu.",
+    ".T.atTu.",
+    "tTTaTtu.",
+    ".tTaTTu.",
+    "..tTaTu.",
+    "..TtaTu.",
+    "...taTu.",
+    "...Tau..",
+    "....Tu..",
+    "....u...",
+]
 
 
 def drop_shadow(rows, shade="n"):

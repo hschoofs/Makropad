@@ -27,7 +27,7 @@ constexpr int CAT_SLEEP_X = 7;
 constexpr int CAT_SLEEP_Y = 18;
 constexpr int CAT_GROUND_Y = 37;
 
-constexpr int CAT_PALETTE_SIZE = 20;
+constexpr int CAT_PALETTE_SIZE = 25;
 extern const uint32_t CAT_PALETTE[CAT_PALETTE_SIZE];  // 0xRRGGBB
 
 enum CatPartId {

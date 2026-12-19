@@ -30,7 +30,11 @@
 | bored | sackt zusammen und legt sich flach hin (Endbild nicht festgelegt; die Firmware hält es und spielt rückwärts) | Langeweile |
 | startle | Augen weit auf, Maul auf, lehnt sich zurück | Besucher, Fund |
 
-Alle außer bored: Start- und Endbild = Grundbild. Mehr als 255 Farben fasst `make_finn_sprites.py` selbst zusammen
+| walk | Bilder 0–7 steht auf, 8 = steht, 9–16 Schrittfolge (Schleife) | Spazieren (zufällig) |
+
+walk: erst „steht auf“ von der Grundfigur ohne Endbild (Bild 8 davon verlor Farben, daher Bild 7 als Stehbild),
+dann die Schrittfolge vom Stehbild zurück zum Stehbild.
+Alle anderen außer bored: Start- und Endbild = Grundbild. Mehr als 255 Farben fasst `make_finn_sprites.py` selbst zusammen
 (seltene Kantenfarben → nächste behaltene Farbe; die Farben des Grundbilds bleiben immer).
 
 Erstellt mit PixelLab (https://pixellab.ai), Nutzung gemäß deren Nutzungsbedingungen.
