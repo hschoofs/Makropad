@@ -27,6 +27,7 @@ void onAction(const char *symbol, const char *text, uint32_t rgb);  // in eigene
 void onMute();                                                    // in Rot
 void onMicMute();                                                 // Mikrofon umgeschaltet, in Rot
 void onTransfer(int percent);  // Datei-Uebertragung der App: Fortschritt, haelt den Bildschirmschoner fern
+void onUpdate(int percent);    // Firmware-Update: Fortschritt wie onTransfer, -1 = "Neustart"
 
 // Geraetemenue (siehe menu.h); schliesst nach config::SETTINGS_TIMEOUT_MS ohne Bedienung
 bool settingsOpen();

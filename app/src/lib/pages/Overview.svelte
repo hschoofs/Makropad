@@ -1,6 +1,8 @@
 <script lang="ts">
+  import FirmwareCard from "$lib/components/FirmwareCard.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { device } from "$lib/device.svelte";
+  import { firmware } from "$lib/firmware.svelte";
 
   let { navigate }: { navigate: (page: string) => void } = $props();
 
@@ -76,6 +78,9 @@
         <span class="hint">GIFs für den Bildschirmschoner verwalten →</span>
       </button>
     </div>
+    <FirmwareCard />
+  {:else if firmware.busy}
+    <FirmwareCard />
   {/if}
 </div>
 

@@ -13,6 +13,7 @@
 #include "background.h"
 #include "buttons.h"
 #include "macros.h"
+#include "ota.h"
 #include "mode.h"
 #include "pet.h"
 #include "pets.h"
@@ -42,10 +43,9 @@ static void printSystemInfo() {
   out::printf("PSRAM:    %lu KB (frei: %lu KB)\n", (unsigned long)(ESP.getPsramSize() / 1024),
                 (unsigned long)(ESP.getFreePsram() / 1024));
   out::printf("Heap:     %lu KB frei\n", (unsigned long)(ESP.getFreeHeap() / 1024));
-  // getFreeSketchSpace() setzt eine OTA-Partition voraus; wir haben nur "factory"
   const esp_partition_t *app = esp_ota_get_running_partition();
-  out::printf("Sketch:   %lu KB von %lu KB\n", (unsigned long)(ESP.getSketchSize() / 1024),
-                (unsigned long)(app->size / 1024));
+  out::printf("Sketch:   %lu KB von %lu KB (%s%s)\n", (unsigned long)(ESP.getSketchSize() / 1024),
+                (unsigned long)(app->size / 1024), app->label, ota::pending() ? ", auf Probe" : "");
 
   if (storage::mounted()) {
     out::printf("Laufwerk: %lu KB gesamt, %lu KB frei\n", (unsigned long)storage::totalKB(),
@@ -337,6 +337,7 @@ void setup() {
   ui::begin();
   leds::begin();
   settings::applyAll();
+  ota::begin();
 }
 
 void loop() {
@@ -377,4 +378,5 @@ void loop() {
   // LEDs: im Standby und im GIF-Schoner Effekt laut Einstellung "Im Standby", sonst Grundlicht + Aufleuchten
   leds::setState(ui::screensaverActive() ? leds::State::Idle : leds::State::Active);
   leds::update();
+  ota::update();  // Probezeit einer neuen Firmware, Neustart nach einem Update
 }

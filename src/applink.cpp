@@ -11,6 +11,7 @@
 #include "gifs.h"
 #include "leds.h"
 #include "macros.h"
+#include "ota.h"
 #include "settings.h"
 #include "storage.h"
 #include "ui.h"
@@ -78,6 +79,11 @@ const char *cmdInfo(JsonObjectConst, JsonObject res) {
   res["macros_max"] = config::MACRO_MAX;
   res["gif_max_bytes"] = config::GIF_MAX_BYTES;
   res["chunk_max"] = CHUNK_MAX;
+  // Firmware-Update ueber die App (fehlt bei aelterer Firmware bzw. ist 0 bei alter Partitionstabelle)
+  res["firmware_max_bytes"] = ota::slotSize();
+  res["firmware_slot"] = ota::runningSlot();
+  res["firmware_pending"] = ota::pending();
+  res["firmware_rolled_back"] = ota::rolledBack();
   return nullptr;
 }
 
@@ -246,6 +252,42 @@ const char *cmdRead(JsonObjectConst req, JsonObject res) {
   return nullptr;
 }
 
+// ---------- Firmware-Update ----------
+const char *cmdFwBegin(JsonObjectConst req, JsonObject res) {
+  abortUpload();
+  const char *error = ota::start(req["size"] | 0);
+  if (error) return error;
+  ui::onUpdate(0);
+  res["max_bytes"] = ota::slotSize();
+  return nullptr;
+}
+
+const char *cmdFwChunk(JsonObjectConst req, JsonObject res) {
+  if (!ota::active()) return "no_upload";
+  const char *data = req["data"] | "";
+  static uint8_t decoded[CHUNK_MAX];
+  size_t length = 0;
+  if (mbedtls_base64_decode(decoded, sizeof(decoded), &length, (const uint8_t *)data, strlen(data)) != 0) {
+    ota::abort();
+    return "bad_data";
+  }
+  const char *error = ota::write(decoded, length);
+  if (error) return error;
+  res["received"] = ota::received();
+  ui::onUpdate((uint64_t)ota::received() * 100 / ota::size());
+  return nullptr;
+}
+
+const char *cmdFwEnd(JsonObjectConst, JsonObject) {
+  const char *error = ota::finish();
+  if (error) {
+    ui::wake();
+    return error;
+  }
+  ui::onUpdate(-1);  // "Neustart"; ota::update() startet kurz nach der Antwort neu
+  return nullptr;
+}
+
 struct Command {
   const char *name;
   Handler handler;
@@ -267,6 +309,9 @@ const Command COMMANDS[] = {
     {"upload_chunk", cmdUploadChunk, true},
     {"upload_end", cmdUploadEnd, true},
     {"read", cmdRead, true},
+    {"fw_begin", cmdFwBegin, false},
+    {"fw_chunk", cmdFwChunk, false},
+    {"fw_end", cmdFwEnd, false},
 };
 
 void onConnect() {
@@ -279,6 +324,7 @@ void onConnect() {
 void onDisconnect() {
   connected = false;
   abortUpload();
+  ota::abort();
   out::printf("[%7lu] App getrennt\n", millis());
 }
 

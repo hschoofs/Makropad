@@ -194,7 +194,7 @@ const idbDelete = (key: string) => idbRequest("readwrite", (s) => s.delete(key))
 const idbKeys = async () => (await idbRequest("readonly", (s) => s.getAllKeys())).map(String);
 
 // ---------- Hilfen ----------
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

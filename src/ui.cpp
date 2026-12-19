@@ -643,4 +643,22 @@ void onTransfer(int percent) {
   show(LV_SYMBOL_UPLOAD, text, lv_color_hex(config::MACRO_COLOR));
 }
 
+void onUpdate(int percent) {
+  static int shown = -2;
+  static uint32_t shownAt = 0;
+  if (percent == shown && !saverActive && !sleeping && millis() - shownAt < 1000) {
+    lastActivity = millis();
+    return;
+  }
+  shown = percent;
+  shownAt = millis();
+  if (percent < 0) {
+    show(LV_SYMBOL_REFRESH, "Neustart", lv_color_hex(config::MACRO_COLOR));
+    return;
+  }
+  char text[24];
+  snprintf(text, sizeof(text), "Update %d %%", percent);
+  show(LV_SYMBOL_DOWNLOAD, text, lv_color_hex(config::MACRO_COLOR));
+}
+
 }  // namespace ui

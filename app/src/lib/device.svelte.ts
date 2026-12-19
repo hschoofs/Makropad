@@ -15,6 +15,11 @@ export interface DeviceInfo {
   macros_max: number;
   gif_max_bytes: number;
   chunk_max: number;
+  // Firmware-Update ueber die App (fehlt bei aelterer Firmware; 0 = alte Partitionstabelle)
+  firmware_max_bytes?: number;
+  firmware_slot?: string;
+  firmware_pending?: boolean; // neue Version laeuft noch auf Probe
+  firmware_rolled_back?: boolean; // eine neue Version ist abgestuerzt, die vorige laeuft wieder
 }
 
 export interface Status {
@@ -106,6 +111,17 @@ const ERRORS: Record<string, string> = {
   no_upload: "Keine Übertragung aktiv.",
   bad_data: "Fehlerhafte Daten empfangen.",
   incomplete: "Übertragung unvollständig.",
+  // Firmware-Update
+  busy: "Das Makropad startet gerade neu.",
+  no_slot: "Kein Platz für ein Update – die Firmware einmal per Kabel flashen.",
+  bad_image: "Die Firmware-Datei ist beschädigt oder passt nicht zu diesem Gerät.",
+  not_firmware: "Das ist keine Firmware-Datei (firmware.bin).",
+  not_makropad: "Das ist keine Firmware für das Makropad.",
+  too_big: "Die Firmware ist zu groß für das Makropad.",
+  no_ota: "Diese Firmware kann noch nicht über die App aktualisiert werden – einmal per Kabel flashen.",
+  restart_timeout: "Das Makropad hat sich nach dem Neustart nicht wieder gemeldet.",
+  rolled_back: "Die neue Firmware ist beim Start abgestürzt – die vorige Version läuft wieder.",
+  version_mismatch: "Nach dem Neustart läuft eine andere Version als erwartet.",
 };
 
 export function errorText(error: unknown): string {

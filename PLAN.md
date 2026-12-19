@@ -139,7 +139,10 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 - Anfrage: `{"id": 1, "cmd": "info"}` → Antwort `{"id": 1, "ok": true, ...}` bzw. `{"id": 1, "ok": false, "error": "..."}`
 - Zeilen, die nicht mit `{` beginnen, sind Protokollausgaben (Konsole der App)
 - Befehle: `info`, `ping`, `get_settings`, `set_settings`, `get_macros`, `set_macros`, `run_macro`,
-  `list_gifs`, `set_gif`, `delete`, `upload_begin` / `upload_chunk` (Base64) / `upload_end`, `read` (Datei in Teilen)
+  `list_gifs`, `set_gif`, `delete`, `upload_begin` / `upload_chunk` (Base64) / `upload_end`, `read` (Datei in Teilen),
+  `fw_begin` (`size`) / `fw_chunk` (Base64, der Reihe nach) / `fw_end` (prüft das Image, Neustart ca. 0,5 s nach der Antwort)
+- `info` zusätzlich: `firmware_max_bytes` (Platz für ein Update, 0/fehlt = nicht möglich), `firmware_slot`,
+  `firmware_pending` (neue Version auf Probe), `firmware_rolled_back` (letzte neue Version abgestürzt)
 - Einstellungen (`get_settings` / `set_settings`): `brightness`, `leds`, `screensaver_s`, `sleep_s`, `sleep_dim` (Display nur dimmen), `scroll_reverse`,
   Farben als Zahl 0xRRGGBB: `mode_colors` (Lautstärke, Scrollen, Zoom), `led_fixed` + `led_color`, `mute_color`, `macro_color`;
   LEDs: `led_flash_ms` (Dauer des Aufleuchtens), `led_ambient` (Grundlicht 0–3), `led_idle` (Schoner: aus/gedimmt/atmen/kreisen),
@@ -159,7 +162,7 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
   (Empfangspuffer 16 KB, eine Zeile max. 8 KB).
 - Fehlercodes (Englisch, die App übersetzt): `bad_json`, `unknown_cmd`, `bad_request`, `storage_unavailable`, `save_failed`,
   `macro_count`, `macro_name`, `macro_symbol`, `macro_key`, `bad_index`, `bad_name`, `bad_size`, `no_space`, `not_found`,
-  `io_error`, `no_upload`, `bad_data`, `incomplete`
+  `io_error`, `no_upload`, `bad_data`, `incomplete`, `busy` (Neustart läuft), `no_slot`, `bad_image`
 - Firmware: `src/applink.cpp` (Protokoll), `src/devconfig.cpp` (Datei), Testwerkzeug `tools/makropad_cli.py`
 
 ### Reihenfolge
@@ -171,9 +174,53 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 4. ✅ Web-App: Oberfläche ohne Tauri-Abhängigkeit (Port-Schicht Web Serial / Tauri), GIF-Umwandlung als WebAssembly,
    Veröffentlichung auf GitHub Pages per GitHub Actions
 5. Live-Betrieb (nur Desktop-App): Hintergrundmodus, Autostart, Lautstärke in %, Profile pro Programm
-6. Verteilung: Desktop-Builds für Windows + macOS per GitHub Actions; Firmware-Update aus der Web-App (ESP Web Tools / esptool-js)
+6. Verteilung: Desktop-Builds für Windows + macOS per GitHub Actions; Firmware-Update über die App (siehe
+   „Firmware-Update über die App“); Erstinstallation/Notfall aus der Web-App (ESP Web Tools / esptool-js)
 
 Voraussetzung für die App: Rust + Node.js auf dem Entwicklungs-PC (Installation erst nach Rückfrage).
+
+### Firmware-Update über die App (OTA)
+
+Ziel: Updates ohne Boot-Taste und ohne wechselnden COM-Port. Heute muss der ESP32 zum Flashen in den
+ROM-Download-Modus; der meldet sich als anderes USB-Gerät (anderer COM-Port).
+
+- **Weg:** Die App schickt `firmware.bin` über das bestehende Protokoll (wie GIF-Uploads, ca. 70 KB/s → ca. 25 s
+  für 1,7 MB, Fortschritt auf dem Display). Die Firmware schreibt sie in den freien OTA-Platz (`esp_ota_*`), die
+  laufende Version bleibt unangetastet. `esp_ota_end()` prüft die eingebaute Prüfsumme des Images; nur dann
+  `esp_ota_set_boot_partition()` und Neustart. Das Gerät meldet sich mit gleicher USB-Kennung wieder an, die App
+  verbindet neu (Web-App ohne neue Port-Auswahl) und liest die Version. Abbruch = alte Version läuft weiter.
+- **Partitionen (entschieden: 2 × 2 MB, Laufwerk bleibt):** `factory` (4 MB) wird zu `ota_0` + `ota_1`;
+  `otadata` (0x2000) ersetzt das ungenutzte `phy_init` bei 0xE000 (dort schreibt PlatformIO ohnehin `boot_app0.bin`,
+  Kabel-Flashen startet also immer `ota_0`). `nvs` und `storage` bleiben unverändert → Einstellungen und Laufwerk
+  bleiben erhalten. Einmaliges Flashen per Kabel (letztes Mal mit Boot-Taste).
+
+  ```
+  nvs,      data, nvs,      0x9000,   0x5000
+  otadata,  data, ota,      0xE000,   0x2000
+  ota_0,    app,  ota_0,    0x10000,  0x200000
+  ota_1,    app,  ota_1,    0x210000, 0x200000
+  storage,  data, fat,      0x410000, 0xBE0000
+  coredump, data, coredump, 0xFF0000, 0x10000
+  ```
+
+  Grenze: Firmware max. 2 MB (Stand Dezember 2026: 1,63 MB, ca. 390 KB Luft; `board_upload.maximum_size`
+  anpassen). Wird es eng: eingebauten Finn aufs Laufwerk verlegen.
+- **Versionen:** Firmware meldet ihre Version beim Verbinden; die App vergleicht mit dem neuesten GitHub-Release
+  (gebaut per GitHub Actions bei einem Tag) und bietet das Update an; alternativ Datei auswählen.
+- **Rückfall:** Die Prüfsumme schützt vor kaputter Übertragung, nicht vor einer Version, die beim Start abstürzt.
+  Vor dem Bauen prüfen, ob der Bootloader von Arduino 2.0.14 App-Rollback kann
+  (`esp_ota_mark_app_valid_cancel_rollback()`); sonst bleibt die Boot-Taste der Notfallweg.
+- **Notfall/Erstinstallation:** weiterhin ROM-Download-Modus (Boot-Taste), in der Web-App per ESP Web Tools.
+- **Reihenfolge:** 1. ✅ Partitionstabelle umstellen, einmal per Kabel flashen. 2. ✅ Firmware: Upload-Befehle,
+  Fortschritt, Neustart, Versionsnummer. 3. ✅ App: Karte „Firmware“ in der Übersicht (Version, Datei wählen,
+  Fortschritt). 4. GitHub Actions: Release mit `firmware.bin`, App bietet es an.
+- **Stand (Firmware 0.7.0):** `src/ota.cpp` (`esp_ota_*`, sequenzielles Löschen beim Schreiben). Probezeit:
+  `verifyRollbackLater()` liefert `true`, damit Arduino die neue Version nicht sofort als gut markiert; nach 15 s
+  ohne Absturz `esp_ota_mark_app_valid_cancel_rollback()`. Rollback ist im Arduino-2.0.14-Bootloader aktiv
+  (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`). Kennung im Image `MAKROPAD-FIRMWARE:<Version>;` – die App sucht sie
+  in der gewählten Datei, lehnt fremde Firmware ab und zeigt die Version vorher an. Version steht in
+  `include/config.h` (`MAKROPAD_FIRMWARE_VERSION`). App: `app/src/lib/firmware.svelte.ts`,
+  `app/src/lib/components/FirmwareCard.svelte`. Datei zum Testen: `.pio/build/crowpanel/firmware.bin`.
 
 ## Später
 

@@ -1,7 +1,10 @@
 # Name,   Type, SubType,  Offset,   Size
-# 16 MB Flash: 4 MB Firmware, ~11.9 MB FAT-Laufwerk fuer GIFs (am PC als USB-Laufwerk sichtbar)
+# 16 MB Flash: 2 x 2 MB Firmware (Update ueber die App, siehe PLAN.md), ~11.9 MB FAT-Laufwerk fuer GIFs
+# (am PC als USB-Laufwerk sichtbar). nvs und storage liegen wie vorher: Einstellungen und Laufwerk bleiben erhalten.
+# otadata liegt dort, wo PlatformIO beim Flashen per Kabel boot_app0.bin schreibt -> Kabel-Flashen startet ota_0.
 nvs,      data, nvs,      0x9000,   0x5000
-phy_init, data, phy,      0xE000,   0x1000
-factory,  app,  factory,  0x10000,  0x400000
+otadata,  data, ota,      0xE000,   0x2000
+ota_0,    app,  ota_0,    0x10000,  0x200000
+ota_1,    app,  ota_1,    0x210000, 0x200000
 storage,  data, fat,      0x410000, 0xBE0000
 coredump, data, coredump, 0xFF0000, 0x10000
