@@ -2,12 +2,14 @@
 
   python tools/make_pet.py finn    Finn aus assets/pet als Ordner (Vorlage + Pruefung gegen den eingebauten Finn)
   python tools/make_pet.py tiger   gezeichnete Test-Katze "Tiger" (aus tools/make_cat_sprites.py)
+  python tools/make_pet.py rani    Rani aus assets/pet_art/rani (PixelLab, siehe README dort)
 
 Ausgabe: assets/pets/<ordner>/ mit pet.json und einem GIF pro Animation (64x64, durchsichtiger Hintergrund).
 Den Ordner auf das Makropad-Laufwerk nach pets/ kopieren. Die ausgegebene Pruefsumme zeigt auch die Firmware
 beim Laden an (Konsole): stimmt sie ueberein, sind alle Bilder pixelgenau angekommen.
 """
 
+import colorsys
 import json
 import os
 import struct
@@ -24,7 +26,7 @@ SIZE = 64
 # Reihenfolge wie pets::Anim in include/pets.h (fuer die Pruefsumme)
 ANIMS = ["idle", "happy", "annoyed", "look", "mute", "hop", "petted", "lie_down", "sleep",
          "zoom", "dizzy", "yawn",
-         "eat", "groom", "stretch", "sneeze", "walk", "play", "trick", "bored", "startle"]
+         "eat", "groom", "stretch", "sneeze", "walk", "play", "trick", "bored", "startle", "swat"]
 
 # Takt nur fuer die Vorschau in Bildbetrachtern (die Firmware nimmt ihren eigenen bzw. "timing" aus pet.json)
 PREVIEW_MS = {"idle": 600, "sleep": 280, "lie_down": 170, "petted": 150, "yawn": 150, "look": 120}
@@ -176,7 +178,73 @@ def make_tiger():
     write_pet("tiger", anims, meta)
 
 
+# ---------------------------------------------------------------- Rani (PixelLab, nach Fotos)
+ART = os.path.join(ROOT, "assets", "pet_art")
+
+
+def blink(base, eyes):
+    """Augen zu: obere Augenzeile wie das Fell zwei Zeilen darueber, untere als dunkler Strich"""
+    frame = list(base)
+    darkest = min((c for c in base if c is not None),
+                  key=lambda c: 0.3 * (c >> 16) + 0.59 * ((c >> 8) & 255) + 0.11 * (c & 255))
+    for ex, ey, ew, eh in eyes:
+        for x in range(ex, ex + ew):
+            for y in range(ey, ey + eh - 1):
+                frame[y * SIZE + x] = base[(ey - 2) * SIZE + x]
+            frame[(ey + eh - 1) * SIZE + x] = darkest
+    return tuple(frame)
+
+
+def art_anims(folder, base, eyes, recolor=None):
+    """idle = Grundbild + Blinzeln, dazu jede Animation aus <folder>/anim/<name>/frame_N.png.
+    recolor(0xRRGGBB) -> 0xRRGGBB wird auf alle Bilder angewendet (die Vorlagen bleiben unveraendert)."""
+    anims = {"idle": [base, blink(base, eyes)]}
+    anim_dir = os.path.join(folder, "anim")
+    for name in sorted(os.listdir(anim_dir)):
+        files = sorted((f for f in os.listdir(os.path.join(anim_dir, name)) if f.startswith("frame_")),
+                       key=lambda f: int(f[6:-4]))
+        anims[name] = [finn.to_rgb_frame(finn.read_png(os.path.join(anim_dir, name, f))) for f in files]
+    if recolor:
+        cache = {}
+
+        def map_color(c):
+            if c is None:
+                return None
+            if c not in cache:
+                cache[c] = recolor(c)
+            return cache[c]
+        anims = {n: [tuple(map_color(c) for c in f) for f in frames] for n, frames in anims.items()}
+    return anims
+
+
+def rani_color(c):
+    """PixelLab hat Rani zu blass gemalt: Pfirsich-Flecken kraeftiger, Grau dunkler und weniger blau.
+    Umriss und Weiss bleiben."""
+    h, l, s = colorsys.rgb_to_hls(((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255)
+    hue = h * 360
+    if l < 0.06 or l > 0.88:
+        return c
+    if 5 <= hue <= 55 and s >= 0.3:      # Pfirsich/Creme
+        s, l = min(1.0, s * 1.35), l - 0.04
+    elif 5 <= hue <= 55:                 # gedeckte Warmtoene
+        s, l = min(1.0, s * 1.7), l * 0.92
+    elif s < 0.3:                        # Grau
+        s, l = s * 0.75, l * 0.8
+    r, g, b = (int(round(v * 255)) for v in colorsys.hls_to_rgb(h, l, s))
+    return (r << 16) | (g << 8) | b
+
+
+def make_rani():
+    folder = os.path.join(ART, "rani")
+    base = finn.to_rgb_frame(finn.read_png(os.path.join(folder, "rani_64.png")))
+    anims = art_anims(folder, base, [(40, 15, 3, 2), (48, 15, 3, 2)], rani_color)
+    # Bilder schauen nach rechts wie Finn; die Firmware spiegelt sie (config::PET_FACE_LEFT)
+    meta = {"name": "Rani", "facing": "right", "head": [45, 12], "sleep_head": [50, 29],
+            "shadow": [31, 62, 25], "pet_color": "FF9F6A", "treat": "fish"}
+    write_pet("rani", anims, meta)
+
+
 if __name__ == "__main__":
-    which = sys.argv[1:] or ["finn", "tiger"]
+    which = sys.argv[1:] or ["finn", "tiger", "rani"]
     for w in which:
-        {"finn": make_finn, "tiger": make_tiger}[w]()
+        {"finn": make_finn, "tiger": make_tiger, "rani": make_rani}[w]()

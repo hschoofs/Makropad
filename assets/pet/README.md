@@ -11,14 +11,15 @@
 | idle | sitzt, Augen schließen sich | Leerlauf (Blinzeln/Atmen besser per Code) |
 | happy | hebt das Kinn, miaut zufrieden | Lauter |
 | annoyed | Ohren nach hinten, schmale Augen | Leiser |
-| look | schaut hoch, dann runter | Scrollen |
+| look | schaut hoch (1–3), dann runter (5–7); neu erzeugt aus zwei Animationen (hoch, runter) | Feder beim Scrollen |
 | zoom | beugt sich etwas vor | Zoom |
 | mute | duckt sich, Ohren flach | Stumm |
 | hop | springt hoch, landet | Aktionen (Play/Pause, Weiter, Moduswechsel) |
-| petted | Augen zu, Kopf schmiegt sich an | Streicheln |
+| petted | Augen zu, Kopf schmiegt sich an (neu erzeugt, Start- und Endbild = Grundbild) | Streicheln |
 | dizzy | Kopf kreist, schwankt | Schwindelig |
 | yawn | großes Gähnen | Zufälliges Gähnen |
 | lie_down | legt sich hin, rollt sich ein | Einschlafen (rückwärts: Aufwachen) |
 | sleep | schläft eingerollt, atmet | Schlafschleife (Startbild = lie_down/frame_8) |
+| swat | hebt die Pfote und tatzt | Feder beim Scrollen |
 
 Erstellt mit PixelLab (https://pixellab.ai), Nutzung gemäß deren Nutzungsbedingungen.

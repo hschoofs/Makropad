@@ -32,6 +32,8 @@ void info(const char *symbol, const char *text, lv_color_t color);
 void setDots(int active, lv_color_t color);
 
 void react(Reaction r);
+// Drehen in jedem Modus: Feder einen Schritt hoch (-1) oder runter (+1); das Tier folgt ihr
+void playToy(int dir);
 // Drehen (Vorzeichen = Richtung): Wollknaeuel rollt mit; schnelles Hin und Her macht schwindelig
 void turn(int steps);
 // Bedienung ohne eigene Reaktion: weckt die Katze bzw. haelt sie wach

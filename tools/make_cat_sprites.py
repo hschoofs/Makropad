@@ -36,6 +36,10 @@ PALETTE = {
     "Z": (13, 0xB8D4FF),  # Schlaf-Z
     "B": (14, 0xA7AEB8),  # Lupe (Rahmen)
     "C": (15, 0xD8F0FF),  # Lupe (Glas)
+    "h": (16, 0xB8204A),  # Herz Rand/Schatten, Feder dunkel
+    "H": (17, 0xFFB3C6),  # Herz Glanz, Feder hell
+    "n": (18, 0x2B2F55),  # Schlaf-Z Schatten
+    "q": (19, 0x8C8478),  # Faden, Federkiel
 }
 
 CANVAS_W, CANVAS_H = 56, 44
@@ -306,6 +310,32 @@ HEART = [".R.R.", "RRRRR", "RRRRR", ".RRR.", "..R.."]
 STAR = ["..S..", ".SSS.", "SSSSS", ".SSS.", "..S.."]
 ZZZ = ["ZZZ", "..Z", ".Z.", "ZZZ"]
 ZZZ_BIG = ["ZZZZZ", "...Z.", "..Z..", ".Z...", "ZZZZZ"]
+# Streicheln: Herzen mit Glanz und dunklem Rand (zwei Groessen: erst klein, dann gross = "ploppt auf")
+HEART_L = [".hh.hh.", "hHRhRRh", "hRRRRRh", ".hRRRh.", "..hRh..", "...h..."]
+HEART_S = [".h.h.", "hHhRh", "hRRRh", ".hRh.", "..h.."]
+# Schlaf: drei Groessen, oberste Zeile hell, Schatten nach rechts unten (liest sich auf jedem Hintergrund)
+Z_S = ["WWWW", "..Z.", ".Z..", "ZZZZ"]
+Z_M = ["WWWWW", "...Z.", "..Z..", ".Z...", "ZZZZZ"]
+Z_L = ["WWWWWW", "....Z.", "...Z..", "..Z...", ".Z....", "ZZZZZZ"]
+# Spielzeug beim Scrollen: rosa Feder, haengt am Kiel; der Faden wird in der Firmware gezogen
+FEATHER = ["..q..", "..q..", ".HRR.", "HRhRR", "HRhRh", "HRhRh", ".RhRh", ".RhR.", "..h.."]
+
+
+def drop_shadow(rows, shade="n"):
+    """Schatten 1 Pixel unter jedem Pixel (wo frei)"""
+    h, w = len(rows), len(rows[0])
+    out = [["."] * w for _ in range(h + 1)]
+    for y, r in enumerate(rows):
+        for x, c in enumerate(r):
+            if c != ".":
+                out[y + 1][x] = shade
+    for y, r in enumerate(rows):
+        for x, c in enumerate(r):
+            if c != ".":
+                out[y][x] = c
+    return ["".join(r) for r in out]
+
+
 YARN_A = [".yYYy.", "yYyYYy", "YyYYyY", "YYyYyY", "yYYyYy", ".yYYy."]
 YARN_B = [".yYYy.", "yYYyYy", "YYyYYY", "YyYYyY", "yYyYYy", ".yYYy."]
 
@@ -326,6 +356,13 @@ PARTS = {
     "star": grid(STAR),
     "zzz": grid(ZZZ),
     "zzz_big": grid(ZZZ_BIG),
+    "heart_l": grid(HEART_L),
+    "heart_s": grid(HEART_S),
+    "z_s": grid(drop_shadow(Z_S)),
+    "z_m": grid(drop_shadow(Z_M)),
+    "z_l": grid(drop_shadow(Z_L)),
+    "feather": grid(FEATHER),
+    "thread": grid(["q"] * 4),  # Faden der Feder, wird gestapelt
     "yarn_a": grid(YARN_A),
     "yarn_b": grid(YARN_B),
 }
@@ -352,6 +389,19 @@ FISH_CRUMBS = [".....C...", "......B.C", "....B...."]
 BONE = [".oo...oo.", "oLLoooLLo", ".oLLLLLo.", "oLLoooLLo", ".oo...oo."]
 BONE_HALF = ["......oo.", "....ooLLo", "....LLLo.", "....ooLLo", "......oo."]
 BONE_CRUMBS = [".....L...", "......o.L", "....L...."]
+# Zufaellige Ereignisse: Besucher, Fundstuecke, Niesen (Vogel schaut nach rechts, zum Tier)
+BUTTERFLY_A = ["PP.PP", "PRoRP", ".PoP."]
+BUTTERFLY_B = [".P.P.", ".PoP.", "..o.."]
+BIRD_STAND = ["....yy.", "...yYES", "yyYYYy.", ".yYYYy.", "..o.o.."]
+BIRD_PECK = [".......", "..yyy..", "yyYYYy.", ".yYYYYy", "..o.oES"]
+BIRD_FLY = ["y.....y", "yy...yy", ".yYYYES", "..yYy..", "......."]
+SOCK = ["WW..", "RR..", "RR..", "RR..", "RRRR", ".RRR"]
+PUFF = ["W.C..", ".C.W.", "W..C."]
+PARTS.update({
+    "butterfly_a": grid(BUTTERFLY_A), "butterfly_b": grid(BUTTERFLY_B),
+    "bird_stand": grid(BIRD_STAND), "bird_peck": grid(BIRD_PECK), "bird_fly": grid(BIRD_FLY),
+    "sock": grid(SOCK), "puff": grid(PUFF),
+})
 PARTS.update({
     "fish": grid(FISH), "fish_half": grid(FISH_HALF), "fish_crumbs": grid(FISH_CRUMBS),
     "bone": grid(BONE), "bone_half": grid(BONE_HALF), "bone_crumbs": grid(BONE_CRUMBS),

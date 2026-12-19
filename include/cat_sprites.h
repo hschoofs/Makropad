@@ -27,7 +27,7 @@ constexpr int CAT_SLEEP_X = 7;
 constexpr int CAT_SLEEP_Y = 18;
 constexpr int CAT_GROUND_Y = 37;
 
-constexpr int CAT_PALETTE_SIZE = 16;
+constexpr int CAT_PALETTE_SIZE = 20;
 extern const uint32_t CAT_PALETTE[CAT_PALETTE_SIZE];  // 0xRRGGBB
 
 enum CatPartId {
@@ -47,6 +47,13 @@ enum CatPartId {
   CAT_STAR,
   CAT_ZZZ,
   CAT_ZZZ_BIG,
+  CAT_HEART_L,
+  CAT_HEART_S,
+  CAT_Z_S,
+  CAT_Z_M,
+  CAT_Z_L,
+  CAT_FEATHER,
+  CAT_THREAD,
   CAT_YARN_A,
   CAT_YARN_B,
   CAT_EYE_OPEN_L,
@@ -72,6 +79,13 @@ enum CatPartId {
   CAT_MOUTH_NORMAL,
   CAT_MOUTH_OPEN,
   CAT_MOUTH_SMILE,
+  CAT_BUTTERFLY_A,
+  CAT_BUTTERFLY_B,
+  CAT_BIRD_STAND,
+  CAT_BIRD_PECK,
+  CAT_BIRD_FLY,
+  CAT_SOCK,
+  CAT_PUFF,
   CAT_FISH,
   CAT_FISH_HALF,
   CAT_FISH_CRUMBS,

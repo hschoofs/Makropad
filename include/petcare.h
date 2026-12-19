@@ -33,6 +33,8 @@ int stepsToNextTreat();
 // Benutzung (Drehschritte bzw. ACTION_STEPS je Aktion); true, wenn dabei ein Leckerli verdient wurde
 bool onUse(int steps);
 void onPetted();
+// Abwechslung (Besucher, Fundstueck): etwas bessere Laune
+void onEvent();
 FeedResult feed();
 
 // Nur lesend fuer die App: pet_mood (Prozent), pet_mood_text, pet_treats, pet_treat_max

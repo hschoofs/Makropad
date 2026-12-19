@@ -595,19 +595,10 @@ void onRotate(int steps, const char *symbol, const char *text) {
   markRotation = ((markRotation + steps * DEGREES_PER_STEP) % 360 + 360) % 360;
   lv_arc_set_rotation(mark, markRotation);
   if (!catShown) return;
-  switch (currentMode) {
-    case Mode::Volume:
-      pet::react(steps > 0 ? pet::Reaction::Happy : pet::Reaction::Annoyed);
-      break;
-    case Mode::Scroll: {
-      const int down = settings::get().scrollReverse ? -steps : steps;
-      pet::react(down > 0 ? pet::Reaction::LookDown : pet::Reaction::LookUp);
-      break;
-    }
-    case Mode::Zoom:
-      pet::react(pet::Reaction::Zoom);
-      break;
-  }
+  // In jedem Modus wandert die Feder mit: lauter/hineinzoomen = hoch, beim Scrollen in Scrollrichtung
+  int toyDown = -steps;
+  if (currentMode == Mode::Scroll) toyDown = settings::get().scrollReverse ? -steps : steps;
+  pet::playToy(toyDown > 0 ? 1 : -1);
   pet::turn(steps);
 }
 

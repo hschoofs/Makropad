@@ -23,7 +23,7 @@ PET = os.path.join(ROOT, "assets", "pet")
 SIZE = 64
 
 # Reihenfolge = Enum in finn_sprites.h
-ANIMS = ["happy", "annoyed", "look", "zoom", "mute", "hop", "petted", "dizzy", "yawn", "lie_down", "sleep"]
+ANIMS = ["happy", "annoyed", "look", "zoom", "mute", "hop", "petted", "dizzy", "yawn", "lie_down", "sleep", "swat"]
 
 # Augen im Grundbild (x links, y oben, Breite, Hoehe) - siehe assets/pet/README.md
 EYES = [(41, 12, 3, 2), (49, 12, 3, 2)]

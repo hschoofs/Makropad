@@ -247,7 +247,7 @@ Reihenfolge:
 2. ✅ Mehrere Tiere (siehe unten): Animationsliste festgelegt, Tier-System mit Finn + Test-Katze „Tiger“
 3. ✅ Stimmung + Leckerlis (in NVS, **ein gemeinsamer Stand für alle Tiere**), Füttern, Verhalten nach Laune
    (`src/petcare.cpp`, siehe „Pflege“ unten) – zunächst mit Ersatz-Animationen.
-   Offen: zufällige Ereignisse (niesen, strecken, Schmetterling/Vogel, findet etwas), Laufen
+   ✅ Zufällige Ereignisse (siehe „Ereignisse“ unten). Offen: Laufen
 4. Uhrzeit/Datum von der App (Tageszeit, besondere Tage), App-Seite (Name, Statistik, Tier wählen/hochladen)
 5. Animationen für alle Tiere gesammelt erzeugen (PixelLab Tier 1)
 6. Später: Tamagotchi-Modus, Zubehör (vorerst zurückgestellt: bräuchte pro Bild einen Ankerpunkt am Kopf)
@@ -268,6 +268,33 @@ Reihenfolge:
 - Leckerli-Art je Tier (`pet.json` `"treat": "fish"` oder `"bone"`), Sprites in `tools/make_cat_sprites.py`.
 - Anzeige: Gerätemenü Modus → „Laune“ (mit Leckerlis), App-Karte Modus. Gespeichert höchstens einmal pro Minute
   (Füttern sofort), NVS-Bereich `petcare`.
+
+### Effekte und Spielzeug (in `src/pet.cpp`, Figuren in `tools/make_cat_sprites.py`)
+
+- Effekte können ein- und ausblenden (Deckkraft je Ebene) und bewegen sich flüssig im Takt der Firmware; sie hängen
+  an den Ankern des Tiers und werden mit der Blickrichtung gespiegelt.
+- **Streicheln:** das Tier schließt die Augen und schmiegt sich an (`petted`, neu erzeugt); vier Herzen mit Glanz
+  ploppen nacheinander über dem Kopf auf (erst klein, dann groß), steigen schaukelnd und verblassen.
+- **Schlaf:** „Z“ in drei Größen steigen abwechselnd vom Kopf zur Bildmitte auf, wachsen, schaukeln, blenden ein und aus.
+- **Drehen (alle Modi):** eine rosa Feder hängt an einem Faden vor dem Tier und wandert mit jedem Rastschritt hoch/runter
+  (lauter bzw. hineinzoomen = hoch, beim Scrollen in Scrollrichtung)
+  (3 Pixel, zwischen Ohren und Pfoten). Das Tier folgt ihr mit dem Kopf (Bild aus `look` nach Federhöhe), tatzt
+  ab und zu danach, wenn sie tief hängt (`swat`), und einmal, wenn sie still hängt. 4 s nach dem letzten Drehen
+  ist sie weg.
+
+### Ereignisse (von selbst, in `src/pet.cpp`)
+
+Teil derselben Auswahl wie die Aktionen nach Laune (gleicher Takt, eigene Gewichte):
+- **Strecken** (`stretch`, Ersatz gähnen): ab und zu, nach einem Nickerchen immer, nach dem Wecken manchmal.
+- **Niesen** (`sneeze`, Ersatz hüpfen) mit Sprühwölkchen vor der Nase (nicht wenn gelangweilt).
+- **Nickerchen:** zufrieden oder gelangweilt und mind. 3 min nicht bedient → schläft 1–3 min, Hintergrund bleibt hell,
+  wacht von selbst auf und streckt sich. Wird es währenddessen Standby-Zeit, geht es in den richtigen Schlaf über.
+- **Besucher** (selten, etwa alle 5 min, zufällig einer der drei): das Tier erschrickt (`startle`, Ersatz umschauen) und …
+  - **Schmetterling** flattert in Wellen über den Kopf → schaut ihm ~5 s nach (oben).
+  - **Vogel** landet links, pickt, fliegt weg → schaut ihm nach (unten).
+  - **Fundstück** (fröhlich/zufrieden: Socke, gelangweilt: Wollknäuel) fällt herunter → spielt damit.
+  Jeder Besuch: Laune +2. Bedienung unterbricht das Tier, der Besucher fliegt trotzdem zu Ende.
+- Sprites (Schmetterling, Vogel, Socke, Wölkchen) in `tools/make_cat_sprites.py`.
 
 ### Mehrere Tiere
 
@@ -294,6 +321,15 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
   ob „walk“ gespiegelt werden darf, optional Takt je Animation.
 - **Effekte** (Herzen, Sterne, Z, Wollknäuel, Leckerli, Schmetterling) gehören nicht zum Tier, sie gelten für alle.
 - **Test-Tier:** die gezeichnete Test-Katze aus `tools/make_cat_sprites.py` – prüft das Wechseln ohne PixelLab.
+- **Blickrichtung:** alle Tiere schauen auf dem Display nach links (`config::PET_FACE_LEFT`); Bilder werden beim
+  Zeichnen gespiegelt, wenn `pet.json` `"facing"` anders ist (Finn und Rani sind nach rechts gezeichnet).
+  Kopf-Effekte sind für „schaut nach rechts“ angegeben und werden mitgespiegelt, die Info-Zeile wechselt die Seite.
+- **Neues Tier mit PixelLab (Ablauf, erprobt mit Rani):** Fotos nach `assets/pet_art/<name>/source/`.
+  Grundfigur mit `create_image_pro` 64×64 (10 Generierungen, 16 Varianten; Finn als Stilvorlage, Fotos als
+  Vorlage), auswählen, von Hand nachbessern. Schlafbild genauso (Finns Schlafbild als Haltung), auf Pfotenhöhe
+  schieben. Animationen mit `animate_image` (8 Bilder, 1 Generierung), Endbild festlegen (Grundfigur bzw.
+  Schlafbild), damit sie nahtlos zurückkehren; „lie_down“ nur mit festgelegtem Endbild (sonst bleibt sie sitzen).
+  Export mit `tools/make_pet.py <name>`.
 - **Stand:** `src/pets.cpp` (Laden, Ersatz, eingebauter Finn), `src/pet.cpp` nutzt nur noch Bedeutungen;
   Effekte hängen an Ankern aus `pet.json` (`head`, `sleep_head`, `shadow`). Auswahl im Gerätemenü (Modus →
   Haustier, nur im Haustier-Modus) und in der App (Karte Modus); Protokoll `pet` / `pet_options`.
@@ -308,7 +344,7 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
 | idle | Grundhaltung, Bild 1 = Blinzeln | immer | ja | – | ✅ |
 | happy | freut sich | Lauter, gute Laune | ja | – | ✅ |
 | annoyed | genervt | Leiser | ja | – | ✅ |
-| look | schaut hoch/runter | Scrollen, Umschauen | ja | – | ✅ |
+| look | schaut hoch/runter (Bilder 1–3 immer höher, 5–7 immer tiefer) | Feder beim Drehen, Umschauen | ja | – | ✅ |
 | mute | duckt sich | Stumm, Mikro stumm | ja | – | ✅ |
 | hop | springt | Aktionen, Makros, Moduswechsel | ja | – | ✅ |
 | petted | genießt | Streicheln | ja | – | ✅ |
@@ -326,6 +362,7 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
 | trick | Kunststück | sehr gute Laune, Meilenstein | nein | hop | – |
 | bored | liegt gelangweilt | Stimmung niedrig | nein | lie_down (letztes Bild halten) | – |
 | startle | erschrickt / staunt | Schmetterling, Vogel, Fund | nein | look | – |
+| swat | tatzt mit der Pfote | Feder beim Drehen | nein | hop | ✅ |
 
 ### Hintergründe
 

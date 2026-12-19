@@ -25,7 +25,8 @@ constexpr int SIZE = 64;  // Kantenlaenge eines Bilds (logische Pixel)
 enum Anim : uint8_t {
   IDLE, HAPPY, ANNOYED, LOOK, MUTE, HOP, PETTED, LIE_DOWN, SLEEP,  // Pflicht
   ZOOM, DIZZY, YAWN,                                              // vorhanden bei Finn
-  EAT, GROOM, STRETCH, SNEEZE, WALK, PLAY, TRICK, BORED, STARTLE,  // spaeter (Stimmung, Ereignisse)
+  EAT, GROOM, STRETCH, SNEEZE, WALK, PLAY, TRICK, BORED, STARTLE,  // Stimmung, Ereignisse
+  SWAT,  // tatzt nach der Feder (Scrollen)
   ANIM_COUNT
 };
 constexpr int REQUIRED_COUNT = SLEEP + 1;
@@ -59,6 +60,8 @@ const uint8_t *frame(uint16_t index);  // SIZE x SIZE Paletten-Indizes, 0 = durc
 int paletteSize();
 uint32_t paletteColor(int index);  // 0xRRGGBB
 // Anker fuer Effekte und Schatten (Pixel im Bild)
+// Ankerpunkte schon in Display-Richtung (bei gespiegelten Tieren gespiegelt)
+bool mirrored();     // Bilder beim Zeichnen waagerecht spiegeln
 int headX();         // Herzen und Sterne ueber dem Kopf
 int headY();
 int sleepHeadX();    // dort steigen im Schlaf die "Z" auf

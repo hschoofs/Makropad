@@ -20,6 +20,7 @@ const char *const ANIM_NAMES[ANIM_COUNT] = {
     "idle", "happy", "annoyed", "look", "mute", "hop", "petted", "lie_down", "sleep",
     "zoom", "dizzy", "yawn",
     "eat", "groom", "stretch", "sneeze", "walk", "play", "trick", "bored", "startle",
+    "swat",
 };
 
 }  // namespace pets
@@ -45,6 +46,7 @@ const Anim FALLBACK[ANIM_COUNT] = {
     HOP,       // trick
     LIE_DOWN,  // bored
     LOOK,      // startle
+    HOP,       // swat
 };
 
 constexpr uint32_t DEFAULT_PET_COLOR = 0xFF6FA8;
@@ -64,6 +66,7 @@ struct PetData {
   int shadowX = 28, shadowY = 62, shadowR = 24;
   uint32_t petColor = DEFAULT_PET_COLOR;
   bool bone = false;
+  bool artLeft = false;  // Bilder schauen nach links (pet.json "facing": "left"); Finn schaut nach rechts
 };
 
 void resolveFallbacks(PetData &p) {
@@ -89,7 +92,7 @@ PetData makeBuiltin() {
   } MAP[] = {
       {HAPPY, FINN_HAPPY}, {ANNOYED, FINN_ANNOYED}, {LOOK, FINN_LOOK},         {MUTE, FINN_MUTE},
       {HOP, FINN_HOP},     {PETTED, FINN_PETTED},   {LIE_DOWN, FINN_LIE_DOWN}, {SLEEP, FINN_SLEEP},
-      {ZOOM, FINN_ZOOM},   {DIZZY, FINN_DIZZY},     {YAWN, FINN_YAWN},
+      {ZOOM, FINN_ZOOM},   {DIZZY, FINN_DIZZY},     {YAWN, FINN_YAWN},         {SWAT, FINN_SWAT},
   };
   builtin.clips[IDLE] = {2, FINN_IDLE, 0};
   builtin.own[IDLE] = true;
@@ -270,6 +273,7 @@ bool loadFolder(const String &folder) {
         loaded.petColor = strtoul(doc["pet_color"].as<const char *>(), nullptr, 16) & 0xFFFFFF;
       }
       loaded.bone = strcmp(doc["treat"] | "fish", "bone") == 0;
+      loaded.artLeft = strcmp(doc["facing"] | "right", "left") == 0;
       for (int a = 0; a < ANIM_COUNT; ++a) {
         const int ms = doc["timing"][ANIM_NAMES[a]] | 0;
         timing[a] = constrain(ms, 0, 2000);
@@ -474,11 +478,13 @@ uint32_t paletteColor(int index) {
   return index >= 0 && index < current->paletteSize ? current->palette[index] : 0;
 }
 
-int headX() { return current->headX; }
+bool mirrored() { return current->artLeft != config::PET_FACE_LEFT; }
+static int displayX(int x) { return mirrored() ? SIZE - 1 - x : x; }
+int headX() { return displayX(current->headX); }
 int headY() { return current->headY; }
-int sleepHeadX() { return current->sleepX; }
+int sleepHeadX() { return displayX(current->sleepX); }
 int sleepHeadY() { return current->sleepY; }
-int shadowX() { return current->shadowX; }
+int shadowX() { return displayX(current->shadowX); }
 int shadowY() { return current->shadowY; }
 int shadowRadius() { return current->shadowR; }
 uint32_t petColor() { return current->petColor; }

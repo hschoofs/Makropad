@@ -1,0 +1,19 @@
+{
+  "name": "Rani",
+  "facing": "right",
+  "head": [
+    45,
+    12
+  ],
+  "sleep_head": [
+    50,
+    29
+  ],
+  "shadow": [
+    31,
+    62,
+    25
+  ],
+  "pet_color": "FF9F6A",
+  "treat": "fish"
+}

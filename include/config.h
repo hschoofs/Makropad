@@ -72,6 +72,9 @@ constexpr size_t BACKGROUND_MAX_BYTES = 1024 * 1024;
 constexpr const char *PET_DIR = "/pets";
 constexpr size_t PET_GIF_MAX_BYTES = 512 * 1024;  // je Animation
 constexpr int PET_MAX_FRAMES = 600;               // je Tier (je Bild 4 KB im PSRAM)
+// Blickrichtung auf dem Display: Tiere, deren Bilder andersherum gezeichnet sind (pet.json "facing"),
+// werden beim Zeichnen gespiegelt. Kopf-Effekte und die Info-Zeile wechseln mit die Seite.
+constexpr bool PET_FACE_LEFT = true;
 
 // --- LED-Ring ---
 constexpr uint32_t LED_COLOR = 0x2EBD59;       // Startfarbe = Farbe des Modus Lautstaerke (mode.h)

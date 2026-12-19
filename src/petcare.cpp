@@ -15,6 +15,7 @@ constexpr int PET_GAIN = 4;                     // Streicheln
 constexpr int PET_BUDGET = 20;                  // hoechstens so viel Laune durch Streicheln ...
 constexpr uint32_t PET_BUDGET_MS = 10 * 60 * 1000UL;  // ... je 10 min (Dauertippen bringt nichts)
 constexpr int FEED_GAIN = 15;
+constexpr int EVENT_GAIN = 2;                    // Besucher, Fundstueck
 constexpr int USE_STEPS_PER_MOOD = 100;          // Benutzung: +1 Laune je 100 Schritte (Spielen nebenbei)
 constexpr int FULL_AT = 3;                       // so viele Leckerlis kurz hintereinander -> satt
 constexpr uint32_t DIGEST_MS = 20 * 60 * 1000UL;  // ein Leckerli ist nach 20 min verdaut
@@ -137,6 +138,10 @@ void onPetted() {
   if (gain <= 0) return;
   petGained += gain;
   addMood(gain);
+}
+
+void onEvent() {
+  addMood(EVENT_GAIN);
 }
 
 FeedResult feed() {

@@ -3,10 +3,10 @@
 #include <stdint.h>
 
 constexpr int FINN_SIZE = 64;
-constexpr int FINN_PALETTE_SIZE = 208;
+constexpr int FINN_PALETTE_SIZE = 225;
 extern const uint32_t FINN_PALETTE[FINN_PALETTE_SIZE];  // 0xRRGGBB, Index 0 = durchsichtig
 
-constexpr int FINN_FRAME_COUNT = 90;
+constexpr int FINN_FRAME_COUNT = 96;
 extern const uint8_t *const FINN_FRAMES[FINN_FRAME_COUNT];  // FINN_SIZE x FINN_SIZE Paletten-Indizes
 constexpr int FINN_FRAME_BASE = 0;   // sitzt, Augen offen
 constexpr int FINN_FRAME_BLINK = 1;  // sitzt, Augen zu
@@ -23,6 +23,7 @@ enum FinnAnim {
   FINN_YAWN,
   FINN_LIE_DOWN,
   FINN_SLEEP,
+  FINN_SWAT,
   FINN_ANIM_COUNT
 };
 

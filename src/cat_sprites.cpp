@@ -1,7 +1,7 @@
 // Automatisch erzeugt von tools/make_cat_sprites.py - nicht von Hand bearbeiten.
 #include "cat_sprites.h"
 
-const uint32_t CAT_PALETTE[CAT_PALETTE_SIZE] = {0x000000, 0x6B3410, 0xF2922E, 0xC8641C, 0xFFE0B0, 0xFF8FA3, 0x7ED957, 0x141414, 0xFFFFFF, 0xFF4D6D, 0x5B8CFF, 0x3457C9, 0xFFD84D, 0xB8D4FF, 0xA7AEB8, 0xD8F0FF};
+const uint32_t CAT_PALETTE[CAT_PALETTE_SIZE] = {0x000000, 0x6B3410, 0xF2922E, 0xC8641C, 0xFFE0B0, 0xFF8FA3, 0x7ED957, 0x141414, 0xFFFFFF, 0xFF4D6D, 0x5B8CFF, 0x3457C9, 0xFFD84D, 0xB8D4FF, 0xA7AEB8, 0xD8F0FF, 0xB8204A, 0xFFB3C6, 0x2B2F55, 0x8C8478};
 
 static const uint8_t body_px[] = {
     0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -159,6 +159,30 @@ static const uint8_t zzz_px[] = {
 static const uint8_t zzz_big_px[] = {
     13, 13, 13, 13, 13, 0, 0, 0, 13, 0, 0, 0, 13, 0, 0, 0, 13, 0, 0, 0, 13, 13, 13, 13, 13,
 };
+static const uint8_t heart_l_px[] = {
+    0, 16, 16, 0, 16, 16, 0, 16, 17, 9, 16, 9, 9, 16, 16, 9, 9, 9, 9, 9, 16, 0, 16, 9, 9, 9, 16, 0, 0, 0, 16, 9,
+    16, 0, 0, 0, 0, 0, 16, 0, 0, 0,
+};
+static const uint8_t heart_s_px[] = {
+    0, 16, 0, 16, 0, 16, 17, 16, 9, 16, 16, 9, 9, 9, 16, 0, 16, 9, 16, 0, 0, 0, 16, 0, 0,
+};
+static const uint8_t z_s_px[] = {
+    8, 8, 8, 8, 18, 18, 13, 18, 0, 13, 18, 0, 13, 13, 13, 13, 18, 18, 18, 18,
+};
+static const uint8_t z_m_px[] = {
+    8, 8, 8, 8, 8, 18, 18, 18, 13, 18, 0, 0, 13, 18, 0, 0, 13, 18, 0, 0, 13, 13, 13, 13, 13, 18, 18, 18, 18, 18,
+};
+static const uint8_t z_l_px[] = {
+    8, 8, 8, 8, 8, 8, 18, 18, 18, 18, 13, 18, 0, 0, 0, 13, 18, 0, 0, 0, 13, 18, 0, 0, 0, 13, 18, 0, 0, 0, 13, 13,
+    13, 13, 13, 13, 18, 18, 18, 18, 18, 18,
+};
+static const uint8_t feather_px[] = {
+    0, 0, 19, 0, 0, 0, 0, 19, 0, 0, 0, 17, 9, 9, 0, 17, 9, 16, 9, 9, 17, 9, 16, 9, 16, 17, 9, 16, 9, 16, 0, 9,
+    16, 9, 16, 0, 9, 16, 9, 0, 0, 0, 16, 0, 0,
+};
+static const uint8_t thread_px[] = {
+    19, 19, 19, 19,
+};
 static const uint8_t yarn_a_px[] = {
     0, 11, 10, 10, 11, 0, 11, 10, 11, 10, 10, 11, 10, 11, 10, 10, 11, 10, 10, 10, 11, 10, 11, 10, 11, 10, 10, 11, 10, 11, 0, 11,
     10, 10, 11, 0,
@@ -236,6 +260,30 @@ static const uint8_t mouth_open_px[] = {
 static const uint8_t mouth_smile_px[] = {
     1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 0,
 };
+static const uint8_t butterfly_a_px[] = {
+    5, 5, 0, 5, 5, 5, 9, 1, 9, 5, 0, 5, 1, 5, 0,
+};
+static const uint8_t butterfly_b_px[] = {
+    0, 5, 0, 5, 0, 0, 5, 1, 5, 0, 0, 0, 1, 0, 0,
+};
+static const uint8_t bird_stand_px[] = {
+    0, 0, 0, 0, 11, 11, 0, 0, 0, 0, 11, 10, 7, 12, 11, 11, 10, 10, 10, 11, 0, 0, 11, 10, 10, 10, 11, 0, 0, 0, 1, 0,
+    1, 0, 0,
+};
+static const uint8_t bird_peck_px[] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 11, 11, 0, 0, 11, 11, 10, 10, 10, 11, 0, 0, 11, 10, 10, 10, 10, 11, 0, 0, 1, 0,
+    1, 7, 12,
+};
+static const uint8_t bird_fly_px[] = {
+    11, 0, 0, 0, 0, 0, 11, 11, 11, 0, 0, 0, 11, 11, 0, 11, 10, 10, 10, 7, 12, 0, 0, 11, 10, 11, 0, 0, 0, 0, 0, 0,
+    0, 0, 0,
+};
+static const uint8_t sock_px[] = {
+    8, 8, 0, 0, 9, 9, 0, 0, 9, 9, 0, 0, 9, 9, 0, 0, 9, 9, 9, 9, 0, 9, 9, 9,
+};
+static const uint8_t puff_px[] = {
+    8, 0, 15, 0, 0, 0, 15, 0, 8, 0, 8, 0, 0, 15, 0,
+};
 static const uint8_t fish_px[] = {
     0, 0, 14, 14, 14, 0, 0, 14, 14, 0, 14, 15, 15, 15, 14, 14, 14, 0, 14, 15, 7, 15, 15, 15, 14, 14, 0, 0, 14, 15, 15, 15,
     14, 14, 14, 0, 0, 0, 14, 14, 14, 0, 0, 14, 14,
@@ -276,6 +324,13 @@ const CatPart CAT_PARTS[CAT_PART_COUNT] = {
     {5, 5, star_px},  // CAT_STAR
     {3, 4, zzz_px},  // CAT_ZZZ
     {5, 5, zzz_big_px},  // CAT_ZZZ_BIG
+    {7, 6, heart_l_px},  // CAT_HEART_L
+    {5, 5, heart_s_px},  // CAT_HEART_S
+    {4, 5, z_s_px},  // CAT_Z_S
+    {5, 6, z_m_px},  // CAT_Z_M
+    {6, 7, z_l_px},  // CAT_Z_L
+    {5, 9, feather_px},  // CAT_FEATHER
+    {1, 4, thread_px},  // CAT_THREAD
     {6, 6, yarn_a_px},  // CAT_YARN_A
     {6, 6, yarn_b_px},  // CAT_YARN_B
     {4, 5, eye_open_l_px},  // CAT_EYE_OPEN_L
@@ -301,6 +356,13 @@ const CatPart CAT_PARTS[CAT_PART_COUNT] = {
     {6, 2, mouth_normal_px},  // CAT_MOUTH_NORMAL
     {6, 3, mouth_open_px},  // CAT_MOUTH_OPEN
     {6, 2, mouth_smile_px},  // CAT_MOUTH_SMILE
+    {5, 3, butterfly_a_px},  // CAT_BUTTERFLY_A
+    {5, 3, butterfly_b_px},  // CAT_BUTTERFLY_B
+    {7, 5, bird_stand_px},  // CAT_BIRD_STAND
+    {7, 5, bird_peck_px},  // CAT_BIRD_PECK
+    {7, 5, bird_fly_px},  // CAT_BIRD_FLY
+    {4, 6, sock_px},  // CAT_SOCK
+    {5, 3, puff_px},  // CAT_PUFF
     {9, 5, fish_px},  // CAT_FISH
     {9, 5, fish_half_px},  // CAT_FISH_HALF
     {9, 3, fish_crumbs_px},  // CAT_FISH_CRUMBS
