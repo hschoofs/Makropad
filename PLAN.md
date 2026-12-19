@@ -205,15 +205,23 @@ ROM-Download-Modus; der meldet sich als anderes USB-Gerät (anderer COM-Port).
 
   Grenze: Firmware max. 2 MB (Stand Dezember 2026: 1,63 MB, ca. 390 KB Luft; `board_upload.maximum_size`
   anpassen). Wird es eng: eingebauten Finn aufs Laufwerk verlegen.
-- **Versionen:** Firmware meldet ihre Version beim Verbinden; die App vergleicht mit dem neuesten GitHub-Release
-  (gebaut per GitHub Actions bei einem Tag) und bietet das Update an; alternativ Datei auswählen.
+- **Versionen:** Firmware meldet ihre Version beim Verbinden; die App vergleicht mit der neuesten veröffentlichten
+  Version und bietet das Update an; alternativ Datei auswählen.
+- **Veröffentlichen (`.github/workflows/pages.yml`):** Bei jedem Push auf `main`, der Firmware oder App betrifft,
+  baut GitHub Actions die Firmware (PlatformIO) und legt sie mit der Web-App auf GitHub Pages ab:
+  `firmware/latest.json` (`version`, `file`, `size`, `sha256`, `commit`, `built`) und `firmware/makropad-<Version>.bin`.
+  Pages statt Release-Download, weil Pages `Access-Control-Allow-Origin: *` sendet (Web-App und Desktop-App
+  können direkt laden). Die App lädt von `https://hschoofs.github.io/Makropad/firmware/` (`UPDATE_URL` in
+  `app/src/lib/firmware.svelte.ts`), prüft Größe, SHA-256 und Kennung. Neue Version = `MAKROPAD_FIRMWARE_VERSION`
+  in `include/config.h` erhöhen; gibt es `v<Version>` noch nicht, legt der Workflow zusätzlich ein GitHub-Release
+  mit der .bin an (Archiv, Notfall). Ohne erhöhte Version bietet die App nichts an.
 - **Rückfall:** Die Prüfsumme schützt vor kaputter Übertragung, nicht vor einer Version, die beim Start abstürzt.
   Vor dem Bauen prüfen, ob der Bootloader von Arduino 2.0.14 App-Rollback kann
   (`esp_ota_mark_app_valid_cancel_rollback()`); sonst bleibt die Boot-Taste der Notfallweg.
 - **Notfall/Erstinstallation:** weiterhin ROM-Download-Modus (Boot-Taste), in der Web-App per ESP Web Tools.
 - **Reihenfolge:** 1. ✅ Partitionstabelle umstellen, einmal per Kabel flashen. 2. ✅ Firmware: Upload-Befehle,
   Fortschritt, Neustart, Versionsnummer. 3. ✅ App: Karte „Firmware“ in der Übersicht (Version, Datei wählen,
-  Fortschritt). 4. GitHub Actions: Release mit `firmware.bin`, App bietet es an.
+  Fortschritt). 4. ✅ GitHub Actions: Firmware auf GitHub Pages (+ Release je Version), App bietet sie an.
 - **Stand (Firmware 0.7.0):** `src/ota.cpp` (`esp_ota_*`, sequenzielles Löschen beim Schreiben). Probezeit:
   `verifyRollbackLater()` liefert `true`, damit Arduino die neue Version nicht sofort als gut markiert; nach 15 s
   ohne Absturz `esp_ota_mark_app_valid_cancel_rollback()`. Rollback ist im Arduino-2.0.14-Bootloader aktiv

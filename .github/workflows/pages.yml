@@ -1,11 +1,19 @@
-# Baut die Web-App (Ordner app/) und veroeffentlicht sie auf GitHub Pages.
+# Baut die Firmware und die Web-App (Ordner app/) und veroeffentlicht beides auf GitHub Pages.
+# Die Firmware liegt dort unter firmware/ (latest.json + makropad-<Version>.bin); die App bietet sie als Update an.
+# Neue Firmware-Version (include/config.h, MAKROPAD_FIRMWARE_VERSION): zusaetzlich ein GitHub-Release v<Version>.
 # Einmalig einrichten: Repository > Settings > Pages > Source: "GitHub Actions".
-name: Web-App veröffentlichen
+name: Web-App und Firmware veröffentlichen
 
 on:
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/pages.yml"]
+    paths:
+      - "app/**"
+      - "src/**"
+      - "include/**"
+      - "platformio.ini"
+      - "partitions.csv"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
@@ -18,7 +26,57 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio
+      - run: pio run
+      - id: version
+        name: Version lesen und im Image pruefen
+        run: |
+          VERSION=$(sed -n 's/^#define MAKROPAD_FIRMWARE_VERSION "\(.*\)"/\1/p' include/config.h)
+          test -n "$VERSION"
+          grep -a -q "MAKROPAD-FIRMWARE:${VERSION};" .pio/build/crowpanel/firmware.bin
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Firmware fuer die App vorbereiten
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p out
+          FILE="makropad-${VERSION}.bin"
+          cp .pio/build/crowpanel/firmware.bin "out/$FILE"
+          python3 - "$VERSION" "$FILE" "$GITHUB_SHA" <<'EOF'
+          import hashlib, json, os, sys, datetime
+          version, name, commit = sys.argv[1:4]
+          data = open(os.path.join("out", name), "rb").read()
+          info = {
+              "version": version,
+              "file": name,
+              "size": len(data),
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "commit": commit,
+              "built": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+          }
+          json.dump(info, open("out/latest.json", "w"), indent=2)
+          print(info)
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: out
+
   build:
+    needs: firmware
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -41,6 +99,10 @@ jobs:
         env:
           # Seite liegt unter https://<name>.github.io/<Repository>/
           BASE_PATH: /${{ github.event.repository.name }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: app/build/firmware
       - uses: actions/upload-pages-artifact@v4
         with:
           path: app/build
@@ -54,3 +116,30 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Archiv: pro Firmware-Version ein Release mit der .bin (z. B. zum Flashen per Kabel im Notfall)
+  release:
+    needs: [firmware, deploy]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: out
+      - name: Release anlegen, wenn es die Version noch nicht gibt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.firmware.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "Release v$VERSION gibt es schon"
+            exit 0
+          fi
+          gh release create "v$VERSION" "out/makropad-$VERSION.bin" \
+            --target "$GITHUB_SHA" \
+            --title "Firmware $VERSION" \
+            --notes "Firmware $VERSION. Update über die App (Übersicht > Firmware) oder Datei dort auswählen."

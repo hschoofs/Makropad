@@ -122,6 +122,8 @@ const ERRORS: Record<string, string> = {
   restart_timeout: "Das Makropad hat sich nach dem Neustart nicht wieder gemeldet.",
   rolled_back: "Die neue Firmware ist beim Start abgestürzt – die vorige Version läuft wieder.",
   version_mismatch: "Nach dem Neustart läuft eine andere Version als erwartet.",
+  download_failed: "Die Firmware konnte nicht heruntergeladen werden (Internetverbindung?).",
+  checksum: "Die heruntergeladene Firmware ist beschädigt – bitte erneut versuchen.",
 };
 
 export function errorText(error: unknown): string {

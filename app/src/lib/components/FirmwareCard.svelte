@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Karte "Firmware" (Uebersicht): Version anzeigen, firmware.bin auswaehlen, Update uebertragen
+  // Karte "Firmware" (Uebersicht): Version anzeigen, neueste Version anbieten oder firmware.bin auswaehlen,
+  // Update uebertragen
   import Icon from "$lib/components/Icon.svelte";
   import { device, errorText } from "$lib/device.svelte";
   import { compareVersions, firmware, readFirmwareFile, updateSupported } from "$lib/firmware.svelte";
@@ -8,6 +9,14 @@
   const info = $derived(device.status.info);
   const supported = $derived(updateSupported(info));
   const comparison = $derived(firmware.file && info ? compareVersions(firmware.file.version, info.firmware) : 0);
+  const newer = $derived(
+    !!firmware.latest && !!info && compareVersions(firmware.latest.version, info.firmware) > 0,
+  );
+
+  // Neueste Version nachsehen, sobald ein Geraet mit Update-Funktion verbunden ist
+  $effect(() => {
+    if (supported) firmware.lookUp();
+  });
 
   let fileInput: HTMLInputElement;
 
@@ -29,6 +38,7 @@
   }
 
   const phaseText: Record<string, string> = {
+    downloading: "Lade Firmware herunter …",
     sending: "Übertrage …",
     checking: "Makropad prüft die Firmware …",
     restarting: "Makropad startet neu …",
@@ -83,19 +93,37 @@
           </button>
         </div>
       </div>
-    {:else if firmware.phase === "done"}
-      <p class="status ok"><Icon name="ok" size={16} /> Version {firmware.installed} installiert.</p>
-      <p class="hint">Sie läuft die ersten Sekunden auf Probe; stürzt sie ab, kehrt das Makropad zur vorigen zurück.</p>
-    {:else if firmware.phase === "error"}
-      <p class="status error"><Icon name="warning" size={16} /> {errorText(firmware.error)}</p>
     {:else}
-      <p class="hint">
-        {#if info.firmware_rolled_back}
-          Das letzte Update ist beim Start abgestürzt; die vorige Version läuft wieder.
-        {:else}
-          Neue Version als <code>firmware.bin</code> auswählen. Einstellungen, Makros und das Laufwerk bleiben erhalten.
-        {/if}
-      </p>
+      {#if firmware.phase === "done"}
+        <p class="status ok"><Icon name="ok" size={16} /> Version {firmware.installed} installiert.</p>
+        <p class="hint">Sie läuft die ersten Sekunden auf Probe; stürzt sie ab, kehrt das Makropad zur vorigen zurück.</p>
+      {:else if firmware.phase === "error"}
+        <p class="status error"><Icon name="warning" size={16} /> {errorText(firmware.error)}</p>
+      {:else if info.firmware_rolled_back}
+        <p class="hint warn">Das letzte Update ist beim Start abgestürzt; die vorige Version läuft wieder.</p>
+      {/if}
+
+      {#if newer && firmware.latest}
+        <div class="file available">
+          <div>
+            <strong>Version {firmware.latest.version} verfügbar</strong>
+            <span class="hint">{kb(firmware.latest.size)} KB · Einstellungen, Makros und das Laufwerk bleiben erhalten.</span>
+          </div>
+          <button class="btn primary" onclick={() => firmware.installLatest()}>
+            <Icon name="download" size={16} /> Installieren
+          </button>
+        </div>
+      {:else if firmware.latest}
+        <p class="hint">Aktuell – das ist die neueste Version.</p>
+      {:else if firmware.lookingUp}
+        <p class="hint">Suche nach Updates …</p>
+      {:else if firmware.latestError}
+        <p class="hint">
+          Keine Verbindung zum Update-Server.
+          <button class="link" onclick={() => firmware.lookUp(true)}>Erneut prüfen</button>
+        </p>
+      {/if}
+      <p class="hint">Oder eine eigene <code>firmware.bin</code> über „Datei wählen …“ installieren.</p>
     {/if}
   {/if}
 </section>
@@ -143,6 +171,17 @@
     padding: 14px;
     border-radius: var(--radius-sm);
     background: var(--panel-2);
+  }
+  .available {
+    border: 1px solid var(--accent);
+  }
+  .link {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
   }
   .file .hint {
     margin-top: 4px;

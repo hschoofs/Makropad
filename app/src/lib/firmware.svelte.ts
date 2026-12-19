@@ -1,5 +1,6 @@
 // Firmware-Update ueber die App (siehe PLAN.md, "Firmware-Update ueber die App"):
-// Datei pruefen (Kennung, Groesse), in Bloecken uebertragen, Neustart abwarten, neue Version pruefen.
+// neueste Version auf GitHub Pages nachsehen (oder Datei waehlen), Datei pruefen (Pruefsumme, Kennung, Groesse),
+// in Bloecken uebertragen, Neustart abwarten, neue Version pruefen.
 // Der Zustand liegt hier statt in der Seite: ein laufendes Update geht beim Seitenwechsel weiter.
 import { device, type DeviceInfo } from "./device.svelte";
 import { toBase64 } from "./gifs";
@@ -17,6 +18,19 @@ const DISCONNECT_TIMEOUT_MS = 8_000;
 const RECONNECT_TIMEOUT_MS = 30_000;
 /** Probezeit der neuen Firmware auf dem Geraet (VALID_AFTER_MS in src/ota.cpp) plus Reserve */
 const PROBATION_MS = 17_000;
+/** Hier legt GitHub Actions die neueste Firmware ab (.github/workflows/pages.yml): latest.json + .bin.
+ *  Absolute Adresse, damit es auch in der Desktop-App und beim Entwickeln (localhost) funktioniert. */
+const UPDATE_URL = "https://hschoofs.github.io/Makropad/firmware/";
+/** Neueste Version hoechstens so oft nachsehen */
+const CHECK_INTERVAL_MS = 10 * 60_000;
+
+/** firmware/latest.json */
+export interface LatestFirmware {
+  version: string;
+  file: string;
+  size: number;
+  sha256: string;
+}
 
 export interface FirmwareFile {
   name: string;
@@ -24,7 +38,7 @@ export interface FirmwareFile {
   data: Uint8Array;
 }
 
-export type UpdatePhase = "idle" | "sending" | "checking" | "restarting" | "done" | "error";
+export type UpdatePhase = "idle" | "downloading" | "sending" | "checking" | "restarting" | "done" | "error";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -74,8 +88,57 @@ class FirmwareUpdater {
   /** Version nach erfolgreichem Update */
   installed = $state<string | null>(null);
 
+  /** Neueste veroeffentlichte Version (null = noch nicht bekannt bzw. nicht erreichbar) */
+  latest = $state<LatestFirmware | null>(null);
+  latestError = $state(false);
+  lookingUp = $state(false);
+  #lookedUpAt = 0;
+
   get busy() {
-    return this.phase === "sending" || this.phase === "checking" || this.phase === "restarting";
+    return ["downloading", "sending", "checking", "restarting"].includes(this.phase);
+  }
+
+  /** Neueste Version auf GitHub Pages nachsehen (gemerkt fuer CHECK_INTERVAL_MS) */
+  async lookUp(force = false) {
+    if (this.lookingUp || (!force && Date.now() - this.#lookedUpAt < CHECK_INTERVAL_MS)) return;
+    this.lookingUp = true;
+    try {
+      const response = await fetch(UPDATE_URL + "latest.json", { cache: "no-store" });
+      if (!response.ok) throw new Error(String(response.status));
+      const latest = (await response.json()) as LatestFirmware;
+      if (typeof latest.version !== "string" || typeof latest.file !== "string") throw new Error("bad_json");
+      this.latest = latest;
+      this.latestError = false;
+      this.#lookedUpAt = Date.now();
+    } catch {
+      this.latestError = true;
+    } finally {
+      this.lookingUp = false;
+    }
+  }
+
+  /** Neueste Version herunterladen, pruefen und installieren */
+  async installLatest() {
+    const latest = this.latest;
+    if (!latest || this.busy) return;
+    this.error = null;
+    this.phase = "downloading";
+    try {
+      const response = await fetch(UPDATE_URL + encodeURIComponent(latest.file), { cache: "no-store" });
+      if (!response.ok) throw new Error("download_failed");
+      const data = new Uint8Array(await response.arrayBuffer());
+      if (data.length !== latest.size || (await sha256(data)) !== latest.sha256) throw new Error("checksum");
+      const fw = readFirmwareFile(latest.file, data);
+      if (fw.version !== latest.version) throw new Error("checksum");
+      this.file = fw;
+    } catch (e) {
+      const code = e instanceof Error ? e.message : String(e);
+      // fetch wirft bei fehlender Verbindung einen TypeError
+      this.error = e instanceof TypeError ? "download_failed" : code;
+      this.phase = "error";
+      return;
+    }
+    await this.#install();
   }
 
   select(file: FirmwareFile | null) {
@@ -86,9 +149,15 @@ class FirmwareUpdater {
     this.progress = 0;
   }
 
+  /** Ausgewaehlte Datei installieren */
   async install() {
+    if (!this.file || this.busy) return;
+    await this.#install();
+  }
+
+  async #install() {
     const fw = this.file;
-    if (!fw || this.busy) return;
+    if (!fw) return;
     this.error = null;
     this.installed = null;
     try {
@@ -119,6 +188,11 @@ class FirmwareUpdater {
       // Abgebrochene Uebertragung: das Geraet verwirft den halben Platz selbst (fw_begin/Trennen)
     }
   }
+}
+
+async function sha256(data: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", data as Uint8Array<ArrayBuffer>);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 async function send(data: Uint8Array, onProgress: (sent: number, total: number) => void) {
