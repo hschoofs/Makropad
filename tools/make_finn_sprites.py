@@ -23,7 +23,8 @@ PET = os.path.join(ROOT, "assets", "pet")
 SIZE = 64
 
 # Reihenfolge = Enum in finn_sprites.h
-ANIMS = ["happy", "annoyed", "look", "zoom", "mute", "hop", "petted", "dizzy", "yawn", "lie_down", "sleep", "swat"]
+ANIMS = ["happy", "annoyed", "look", "zoom", "mute", "hop", "petted", "dizzy", "yawn", "lie_down", "sleep", "swat",
+         "eat", "groom", "stretch", "sneeze", "play", "trick", "bored", "startle"]
 
 # Augen im Grundbild (x links, y oben, Breite, Hoehe) - siehe assets/pet/README.md
 EYES = [(41, 12, 3, 2), (49, 12, 3, 2)]
@@ -110,6 +111,31 @@ def blink_frame(base):
     return tuple(frame)
 
 
+def reduce_colors(raw, keep, limit=255):
+    """Hoechstens `limit` Farben: die Farben aus `keep` und die haeufigsten bleiben,
+    seltene Farben (meist einzelne Kantenpixel) werden auf die naechste behaltene Farbe gelegt."""
+    count = {}
+    for f in raw:
+        for c in f:
+            if c is not None:
+                count[c] = count.get(c, 0) + 1
+    if len(count) <= limit:
+        return raw
+    kept = set(keep)
+    for c in sorted(count, key=lambda c: -count[c]):
+        if len(kept) >= limit:
+            break
+        kept.add(c)
+
+    def dist(a, b):
+        dr, dg, db = (a >> 16) - (b >> 16), ((a >> 8) & 255) - ((b >> 8) & 255), (a & 255) - (b & 255)
+        return 2 * dr * dr + 4 * dg * dg + 3 * db * db
+
+    mapping = {c: c if c in kept else min(kept, key=lambda k: dist(c, k)) for c in count}
+    print(f"Palette: {len(count)} Farben auf {len(kept)} reduziert")
+    return [tuple(None if c is None else mapping[c] for c in f) for f in raw]
+
+
 def main():
     frames = []      # einzigartige Bilder (Tupel)
     index_of = {}
@@ -121,15 +147,22 @@ def main():
         return index_of[frame]
 
     base = to_rgb_frame(read_png(os.path.join(PET, "finn_64.png")))
-    add(base)                # Bild 0: Grundbild
-    add(blink_frame(base))   # Bild 1: blinzeln
-
-    anims = []
+    raw = [base, blink_frame(base)]   # Bild 0: Grundbild, Bild 1: blinzeln
+    lengths = []
     for name in ANIMS:
         folder = os.path.join(PET, "anim", name)
         files = sorted((f for f in os.listdir(folder) if f.startswith("frame_")),
                        key=lambda f: int(f[6:-4]))
-        anims.append((name, [add(to_rgb_frame(read_png(os.path.join(folder, f)))) for f in files]))
+        raw += [to_rgb_frame(read_png(os.path.join(folder, f))) for f in files]
+        lengths.append(len(files))
+    raw = reduce_colors(raw, {c for c in raw[0] + raw[1] if c is not None})
+
+    add(raw[0])
+    add(raw[1])
+    anims, pos = [], 2
+    for name, n in zip(ANIMS, lengths):
+        anims.append((name, [add(f) for f in raw[pos:pos + n]]))
+        pos += n
 
     colors = sorted({c for f in frames for c in f if c is not None})
     assert len(colors) <= 255, f"{len(colors)} Farben - mehr als 255, Palette verkleinern"

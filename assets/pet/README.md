@@ -21,5 +21,16 @@
 | lie_down | legt sich hin, rollt sich ein | Einschlafen (rückwärts: Aufwachen) |
 | sleep | schläft eingerollt, atmet | Schlafschleife (Startbild = lie_down/frame_8) |
 | swat | hebt die Pfote und tatzt | Feder beim Scrollen |
+| eat | senkt den Kopf zum Boden und frisst (zweiter Versuch, der erste leckte nur das Maul) | Füttern |
+| groom | leckt die Pfote und wischt übers Gesicht | Zufall, gute Laune |
+| stretch | gähnt und lehnt sich mit der Pfote vor (zweiter Versuch) | nach dem Aufwachen, Zufall |
+| sneeze | Augen zu, Kopf ruckt nach vorn | selten zufällig |
+| play | tatzt mit den Pfoten vor sich auf den Boden | Wollknäuel, Socke |
+| trick | stellt sich auf die Hinterbeine, Pfoten vor der Brust | sehr gute Laune |
+| bored | sackt zusammen und legt sich flach hin (Endbild nicht festgelegt; die Firmware hält es und spielt rückwärts) | Langeweile |
+| startle | Augen weit auf, Maul auf, lehnt sich zurück | Besucher, Fund |
+
+Alle außer bored: Start- und Endbild = Grundbild. Mehr als 255 Farben fasst `make_finn_sprites.py` selbst zusammen
+(seltene Kantenfarben → nächste behaltene Farbe; die Farben des Grundbilds bleiben immer).
 
 Erstellt mit PixelLab (https://pixellab.ai), Nutzung gemäß deren Nutzungsbedingungen.

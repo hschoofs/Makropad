@@ -353,15 +353,15 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
 | zoom | beugt sich vor | Zoom | nein | look | ✅ |
 | dizzy | schwindelig | schnelles Hin und Her | nein | hop | ✅ |
 | yawn | gähnt | zufällig, abends öfter | nein | idle | ✅ |
-| eat | frisst ein Leckerli | Füttern (Display lang drücken) | nein | happy | – |
-| groom | putzt sich | zufällig, gute Laune | nein | idle | – |
-| stretch | streckt sich | nach dem Aufwachen | nein | yawn | – |
-| sneeze | niest | selten zufällig | nein | hop | – |
+| eat | frisst ein Leckerli | Füttern (Display lang drücken) | nein | happy | ✅ |
+| groom | putzt sich | zufällig, gute Laune | nein | idle | ✅ |
+| stretch | streckt sich | nach dem Aufwachen | nein | yawn | ✅ |
+| sneeze | niest | selten zufällig | nein | hop | ✅ |
 | walk | läuft seitlich | Spielen, zum Rand und zurück | nein | hop | – |
-| play | spielt mit dem Wollknäuel | viel Drehen, gute Laune | nein | happy | – |
-| trick | Kunststück | sehr gute Laune, Meilenstein | nein | hop | – |
-| bored | liegt gelangweilt | Stimmung niedrig | nein | lie_down (letztes Bild halten) | – |
-| startle | erschrickt / staunt | Schmetterling, Vogel, Fund | nein | look | – |
+| play | spielt mit dem Wollknäuel | viel Drehen, gute Laune | nein | happy | ✅ |
+| trick | Kunststück | sehr gute Laune, Meilenstein | nein | hop | ✅ |
+| bored | liegt gelangweilt | Stimmung niedrig | nein | lie_down (letztes Bild halten) | ✅ |
+| startle | erschrickt / staunt | Schmetterling, Vogel, Fund | nein | look | ✅ |
 | swat | tatzt mit der Pfote | Feder beim Drehen | nein | hop | ✅ |
 
 ### Hintergründe

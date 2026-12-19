@@ -93,6 +93,8 @@ PetData makeBuiltin() {
       {HAPPY, FINN_HAPPY}, {ANNOYED, FINN_ANNOYED}, {LOOK, FINN_LOOK},         {MUTE, FINN_MUTE},
       {HOP, FINN_HOP},     {PETTED, FINN_PETTED},   {LIE_DOWN, FINN_LIE_DOWN}, {SLEEP, FINN_SLEEP},
       {ZOOM, FINN_ZOOM},   {DIZZY, FINN_DIZZY},     {YAWN, FINN_YAWN},         {SWAT, FINN_SWAT},
+      {EAT, FINN_EAT},     {GROOM, FINN_GROOM},     {STRETCH, FINN_STRETCH},   {SNEEZE, FINN_SNEEZE},
+      {PLAY, FINN_PLAY},   {TRICK, FINN_TRICK},     {BORED, FINN_BORED},       {STARTLE, FINN_STARTLE},
   };
   builtin.clips[IDLE] = {2, FINN_IDLE, 0};
   builtin.own[IDLE] = true;
