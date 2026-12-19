@@ -1,7 +1,8 @@
 # Haustiere
 
-Ein Unterordner pro Tier. Zum Benutzen den Ordner auf das Makropad-Laufwerk nach `pets/` kopieren
-(z. B. `pets/tiger/`) und am Gerät unter Einstellungen → Modus → Haustier auswählen.
+Ein Unterordner pro Tier. Zum Benutzen in der App unter „Tiere & Hintergründe“ → „+ Tier“ den Ordner auswählen
+(z. B. `assets/pets/kim`), oder ihn auf das Makropad-Laufwerk nach `pets/` kopieren (z. B. `pets/tiger/`) und am
+Gerät unter Einstellungen → Modus → Haustier auswählen.
 
 | Ordner | Tier | Herkunft |
 |---|---|---|

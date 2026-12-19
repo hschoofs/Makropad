@@ -53,11 +53,16 @@ export function gifUrl(data: Uint8Array | Blob): string {
   return URL.createObjectURL(blob);
 }
 
-/** Aufbereitetes GIF unter 'name' auf das Geraet laden */
-export async function uploadGif(data: Uint8Array, name: string, onProgress?: (sent: number, total: number) => void) {
+/** Datei unter 'name' auf das Geraet laden; dir: "" = Hauptordner (GIFs), "backgrounds", "pets/<Ordner>" */
+export async function uploadGif(
+  data: Uint8Array,
+  name: string,
+  onProgress?: (sent: number, total: number) => void,
+  dir = "",
+) {
   const total = data.length;
   const chunk = device.status.info?.chunk_max ?? DEFAULT_CHUNK;
-  await device.request("upload_begin", { name, size: total });
+  await device.request("upload_begin", dir ? { name, size: total, dir } : { name, size: total });
 
   // Immer mehrere Bloecke unterwegs: das Geraet schreibt einen, waehrend der naechste ankommt
   const inFlight: { done: Promise<unknown>; length: number }[] = [];
@@ -77,13 +82,14 @@ export async function uploadGif(data: Uint8Array, name: string, onProgress?: (se
   }
   while (inFlight.length) await confirmOldest();
   await device.request("upload_end", {}, END_TIMEOUT_MS);
-  await rememberPreview({ name, size: total }, data);
+  if (name.toLowerCase().endsWith(".gif")) await rememberPreview({ name, size: total, dir }, data);
 }
 
-/** Datei vom Geraet lesen */
-export async function readGif(name: string): Promise<Uint8Array> {
+/** Datei vom Geraet lesen (dir wie bei uploadGif) */
+export async function readGif(name: string, dir = ""): Promise<Uint8Array> {
   type ReadResponse = { size: number; data: string };
-  const first = await device.request<ReadResponse>("read", { name, offset: 0 });
+  const where = dir ? { name, dir } : { name };
+  const first = await device.request<ReadResponse>("read", { ...where, offset: 0 });
   const size = first.size;
   const out = new Uint8Array(size);
   const head = fromBase64(first.data);
@@ -97,7 +103,7 @@ export async function readGif(name: string): Promise<Uint8Array> {
   while (offsets.length || inFlight.length) {
     while (inFlight.length < IN_FLIGHT + 1 && offsets.length) {
       const offset = offsets.shift()!;
-      const done = device.request<ReadResponse>("read", { name, offset });
+      const done = device.request<ReadResponse>("read", { ...where, offset });
       done.catch(() => {});
       inFlight.push({ offset, done });
     }
@@ -113,26 +119,34 @@ export async function readGif(name: string): Promise<Uint8Array> {
 
 // ---------- Vorschauen der GIFs auf dem Geraet ----------
 // Zuerst aus dem Speicher, dann aus IndexedDB (bleibt ueber Neustarts erhalten), sonst einzeln nacheinander
-// vom Geraet gelesen. Schluessel: Name (ohne Gross-/Kleinschreibung, wie FAT) + Groesse.
+// vom Geraet gelesen. Schluessel: Ordner + Name (ohne Gross-/Kleinschreibung, wie FAT) + Groesse.
+// Gilt auch fuer Hintergruende und Tier-Bilder (dir gesetzt, Schluessel mit "/").
 const previewUrls = new Map<string, string>();
 let queue: Promise<unknown> = Promise.resolve();
 
-function cacheKey(gif: { name: string; size: number }) {
-  return `${gif.name.toLowerCase()}|${gif.size}`;
+export interface PreviewFile {
+  name: string;
+  size: number;
+  dir?: string;
 }
 
-export function cachedPreview(gif: { name: string; size: number }): string | undefined {
+function cacheKey(gif: PreviewFile) {
+  const path = gif.dir ? `${gif.dir}/${gif.name}` : gif.name;
+  return `${path.toLowerCase()}|${gif.size}`;
+}
+
+export function cachedPreview(gif: PreviewFile): string | undefined {
   return previewUrls.get(cacheKey(gif));
 }
 
 /** Vorschau eines frisch hochgeladenen GIFs uebernehmen (spart das erneute Lesen) */
-export async function rememberPreview(gif: { name: string; size: number }, data: Uint8Array) {
+export async function rememberPreview(gif: PreviewFile, data: Uint8Array) {
   const blob = new Blob([data as Uint8Array<ArrayBuffer>], { type: "image/gif" });
   previewUrls.set(cacheKey(gif), gifUrl(blob));
   await idbPut(cacheKey(gif), blob).catch(() => {});
 }
 
-export async function loadPreview(gif: { name: string; size: number }): Promise<string> {
+export async function loadPreview(gif: PreviewFile): Promise<string> {
   const key = cacheKey(gif);
   const known = previewUrls.get(key);
   if (known) return known;
@@ -145,7 +159,7 @@ export async function loadPreview(gif: { name: string; size: number }): Promise<
   const job = queue.then(async () => {
     const again = previewUrls.get(key);
     if (again) return again;
-    const data = await readGif(gif.name);
+    const data = await readGif(gif.name, gif.dir);
     await rememberPreview(gif, data);
     return previewUrls.get(key)!;
   });
@@ -153,11 +167,14 @@ export async function loadPreview(gif: { name: string; size: number }): Promise<
   return job;
 }
 
-/** Zwischenspeicher auf das beschraenken, was auf dem Geraet liegt */
-export async function prunePreviewCache(gifs: { name: string; size: number }[]) {
-  const keep = new Set(gifs.map(cacheKey));
+/** Zwischenspeicher auf das beschraenken, was auf dem Geraet liegt.
+ *  dir: nur Eintraege dieses Ordners pruefen ("" = Hauptordner; "pets" = alle Tier-Ordner) */
+export async function prunePreviewCache(files: PreviewFile[], dir = "") {
+  const keep = new Set(files.map(cacheKey));
   for (const key of await idbKeys()) {
-    if (!keep.has(key)) await idbDelete(key);
+    const path = key.slice(0, key.lastIndexOf("|"));
+    const inDir = dir ? path.startsWith(dir.toLowerCase() + "/") : !path.includes("/");
+    if (inDir && !keep.has(key)) await idbDelete(key);
   }
 }
 

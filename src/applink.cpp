@@ -4,14 +4,18 @@
 #include <ArduinoJson.h>
 #include <mbedtls/base64.h>
 
+#include <vector>
+
 #include "config.h"
 #include "out.h"
+#include "background.h"
 #include "devconfig.h"
 #include "ff.h"
 #include "gifs.h"
 #include "leds.h"
 #include "macros.h"
 #include "ota.h"
+#include "pets.h"
 #include "settings.h"
 #include "storage.h"
 #include "ui.h"
@@ -34,6 +38,8 @@ struct Upload {
   bool active = false;
   FIL file;
   String name;
+  String target;  // FatFs-Pfad der fertigen Datei
+  bool isGif = false;  // im Hauptordner: danach GIF-Liste neu einlesen
   uint32_t size = 0;
   uint32_t received = 0;
   uint32_t startedAt = 0;
@@ -45,10 +51,79 @@ String uploadTempPath() {
   return storage::path("/upload.tmp");
 }
 
-String filePath(const char *name) {
-  String p = "/";
-  p += name;
-  return storage::path(p.c_str());
+// ---------- Ordner ----------
+// Dateibefehle (upload_begin, read, delete, list) arbeiten in einem Ordner ("dir"):
+//   ""              Hauptordner (GIFs fuer den Bildschirmschoner)
+//   "backgrounds"   Hintergruende
+//   "pets"          Tier-Ordner (nur list)
+//   "pets/<Ordner>" ein Tier (pet.json + Animationen)
+enum class Area : uint8_t { Gifs, Backgrounds, Pets, Pet };
+
+struct Place {
+  Area area;
+  String rel;  // Pfad auf dem Laufwerk ohne abschliessenden '/', "" = Hauptordner
+};
+
+constexpr uint32_t PET_JSON_MAX_BYTES = 16 * 1024;
+
+const char *resolveDir(JsonObjectConst req, Place &place) {
+  const String dir = req["dir"] | "";
+  const String petsPrefix = String(config::PET_DIR + 1) + "/";  // "pets/"
+  if (dir.isEmpty()) {
+    place = {Area::Gifs, ""};
+  } else if (dir == config::BACKGROUND_DIR + 1) {
+    place = {Area::Backgrounds, config::BACKGROUND_DIR};
+  } else if (dir == config::PET_DIR + 1) {
+    place = {Area::Pets, config::PET_DIR};
+  } else if (dir.startsWith(petsPrefix) && pets::validFolder(dir.c_str() + petsPrefix.length())) {
+    place = {Area::Pet, String(config::PET_DIR) + "/" + (dir.c_str() + petsPrefix.length())};
+  } else {
+    return "bad_dir";
+  }
+  return nullptr;
+}
+
+String filePath(const Place &place, const char *name) {
+  const String rel = place.rel + "/" + name;
+  return storage::path(rel.c_str());
+}
+
+bool validFileName(const Place &place, const char *name) {
+  switch (place.area) {
+    case Area::Gifs:
+    case Area::Backgrounds: return gifs::validName(name);
+    case Area::Pet: return gifs::validName(name) || strcmp(name, "pet.json") == 0;
+    default: return false;
+  }
+}
+
+uint32_t maxFileBytes(const Place &place, const char *name) {
+  switch (place.area) {
+    case Area::Backgrounds: return config::BACKGROUND_MAX_BYTES;
+    case Area::Pet: return strcmp(name, "pet.json") == 0 ? PET_JSON_MAX_BYTES : config::PET_GIF_MAX_BYTES;
+    default: return config::GIF_MAX_BYTES;
+  }
+}
+
+// Ordner (und darueberliegende) anlegen, falls sie fehlen
+bool makeDirs(const Place &place) {
+  int from = 1;
+  while (from > 0) {
+    const int slash = place.rel.indexOf('/', from);
+    const String part = slash < 0 ? place.rel : place.rel.substring(0, slash);
+    if (!part.isEmpty()) {
+      const FRESULT r = f_mkdir(storage::path(part.c_str()).c_str());
+      if (r != FR_OK && r != FR_EXIST) return false;
+    }
+    from = slash < 0 ? -1 : slash + 1;
+  }
+  return true;
+}
+
+// Nach Aenderungen an Hintergruenden oder Tieren neu einlesen
+void placeChanged(const Place &place) {
+  if (place.area == Area::Backgrounds) background::scan();
+  if (place.area == Area::Pet || place.area == Area::Pets) pets::scan();
 }
 
 void abortUpload() {
@@ -79,6 +154,7 @@ const char *cmdInfo(JsonObjectConst, JsonObject res) {
   res["macros_max"] = config::MACRO_MAX;
   res["gif_max_bytes"] = config::GIF_MAX_BYTES;
   res["chunk_max"] = CHUNK_MAX;
+  res["folders"] = true;  // Dateibefehle mit "dir" (Hintergruende, Tiere), list / delete_dir / rescan
   // Firmware-Update ueber die App (fehlt bei aelterer Firmware bzw. ist 0 bei alter Partitionstabelle)
   res["firmware_max_bytes"] = ota::slotSize();
   res["firmware_slot"] = ota::runningSlot();
@@ -144,31 +220,103 @@ const char *cmdSetGif(JsonObjectConst req, JsonObject) {
 }
 
 const char *cmdDelete(JsonObjectConst req, JsonObject) {
+  Place place{Area::Gifs, ""};
+  if (const char *error = resolveDir(req, place)) return error;
   const char *name = req["name"] | "";
-  if (!gifs::validName(name)) return "bad_name";
-  if (f_unlink(filePath(name).c_str()) != FR_OK) return "not_found";
-  gifsChanged();
-  devconfig::save();  // Eintrag in der Liste der deaktivierten GIFs darf bleiben, schadet nicht
+  if (!validFileName(place, name)) return "bad_name";
+  if (f_unlink(filePath(place, name).c_str()) != FR_OK) return "not_found";
+  if (place.area == Area::Gifs) {
+    gifsChanged();
+    devconfig::save();  // Eintrag in der Liste der deaktivierten GIFs darf bleiben, schadet nicht
+  } else {
+    placeChanged(place);
+  }
+  return nullptr;
+}
+
+// Ein Tier komplett loeschen: alle Dateien im Ordner, dann den Ordner
+const char *cmdDeleteDir(JsonObjectConst req, JsonObject) {
+  Place place{Area::Gifs, ""};
+  if (const char *error = resolveDir(req, place)) return error;
+  if (place.area != Area::Pet) return "bad_dir";
+  const String dir = storage::path(place.rel.c_str());
+  FF_DIR d;
+  if (f_opendir(&d, dir.c_str()) != FR_OK) return "not_found";
+  std::vector<String> names;
+  FILINFO info;
+  bool hasSubdir = false;
+  while (f_readdir(&d, &info) == FR_OK && info.fname[0] != '\0') {
+    if (info.fattrib & AM_DIR) {
+      hasSubdir = true;
+      continue;
+    }
+    names.push_back(info.fname);
+  }
+  f_closedir(&d);
+  if (hasSubdir) return "not_empty";  // nur flache Tier-Ordner loeschen
+  for (const String &n : names) {
+    if (f_unlink((dir + "/" + n).c_str()) != FR_OK) return "io_error";
+  }
+  if (f_unlink(dir.c_str()) != FR_OK) return "io_error";
+  out::printf("[%7lu] Tier geloescht: %s (%d Dateien)\n", millis(), place.rel.c_str(), (int)names.size());
+  placeChanged(place);
+  return nullptr;
+}
+
+// Dateien und Unterordner eines Ordners: [{"name", "size", "dir"}]
+const char *cmdList(JsonObjectConst req, JsonObject res) {
+  Place place{Area::Gifs, ""};
+  if (const char *error = resolveDir(req, place)) return error;
+  JsonArray files = res["files"].to<JsonArray>();
+  FF_DIR d;
+  const String dir = place.rel.isEmpty() ? storage::path("/") : storage::path(place.rel.c_str());
+  if (f_opendir(&d, dir.c_str()) == FR_OK) {
+    FILINFO info;
+    while (f_readdir(&d, &info) == FR_OK && info.fname[0] != '\0') {
+      if (info.fattrib & (AM_HID | AM_SYS)) continue;
+      JsonObject f = files.add<JsonObject>();
+      f["name"] = (const char *)info.fname;
+      f["size"] = (uint32_t)info.fsize;
+      f["dir"] = (info.fattrib & AM_DIR) != 0;
+    }
+    f_closedir(&d);
+  }
+  res["storage_free_kb"] = storage::freeKB();
+  return nullptr;
+}
+
+// Nach mehreren Uploads (z. B. einem ganzen Tier): alles neu einlesen, wie nach Aenderungen am Laufwerk
+const char *cmdRescan(JsonObjectConst, JsonObject) {
+  gifs::scan();
+  background::scan();
+  pets::scan();
+  ui::reloadScreensaver();
   return nullptr;
 }
 
 const char *cmdUploadBegin(JsonObjectConst req, JsonObject) {
   abortUpload();
+  Place place{Area::Gifs, ""};
+  if (const char *error = resolveDir(req, place)) return error;
   const char *name = req["name"] | "";
   const uint32_t size = req["size"] | 0;
-  if (!gifs::validName(name)) return "bad_name";
-  if (size == 0 || size > config::GIF_MAX_BYTES) return "bad_size";
+  if (!validFileName(place, name)) return "bad_name";
+  if (size == 0 || size > maxFileBytes(place, name)) return "bad_size";
+  const String target = filePath(place, name);
 
   // Eine gleichnamige Datei wird am Ende ersetzt: ihr Platz zaehlt als frei
   uint64_t available = (uint64_t)storage::freeKB() * 1024;
   FILINFO existing;
-  if (f_stat(filePath(name).c_str(), &existing) == FR_OK) available += existing.fsize;
+  if (f_stat(target.c_str(), &existing) == FR_OK) available += existing.fsize;
   if (available < (uint64_t)size + FREE_MARGIN) return "no_space";
+  if (!makeDirs(place)) return "io_error";
 
   if (f_open(&upload.file, uploadTempPath().c_str(), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return "io_error";
   upload.active = true;
   storage::holdTrim(true);
   upload.name = name;
+  upload.target = target;
+  upload.isGif = place.area == Area::Gifs;
   upload.size = size;
   upload.received = 0;
   upload.startedAt = millis();
@@ -214,28 +362,31 @@ const char *cmdUploadEnd(JsonObjectConst, JsonObject) {
   const bool closed = f_close(&upload.file) == FR_OK;
   upload.active = false;
   storage::holdTrim(false);
-  const String target = filePath(upload.name.c_str());
+  const String &target = upload.target;
   f_unlink(target.c_str());
   if (!closed || f_rename(uploadTempPath().c_str(), target.c_str()) != FR_OK) {
     f_unlink(uploadTempPath().c_str());
     return "io_error";
   }
   const uint32_t ms = max<uint32_t>(1, millis() - upload.startedAt);
-  out::printf("[%7lu] GIF hochgeladen: %s (%lu KB in %lu ms, Verarbeitung %lu ms, davon Flash %lu ms)\n",
-                millis(), upload.name.c_str(), (unsigned long)(upload.size / 1024), (unsigned long)ms,
+  out::printf("[%7lu] Hochgeladen: %s (%lu KB in %lu ms, Verarbeitung %lu ms, davon Flash %lu ms)\n",
+                millis(), target.c_str(), (unsigned long)(upload.size / 1024), (unsigned long)ms,
                 (unsigned long)(upload.processUs / 1000), (unsigned long)(upload.flashUs / 1000));
-  gifsChanged();
+  // GIFs sofort neu einlesen; Hintergruende und Tiere erst mit "rescan" (ein Tier sind viele Dateien)
+  if (upload.isGif) gifsChanged();
   return nullptr;
 }
 
 const char *cmdRead(JsonObjectConst req, JsonObject res) {
+  Place place{Area::Gifs, ""};
+  if (const char *error = resolveDir(req, place)) return error;
   const char *name = req["name"] | "";
   const uint32_t offset = req["offset"] | 0;
   const uint32_t length = min<uint32_t>(req["length"] | CHUNK_MAX, CHUNK_MAX);
-  if (!gifs::validName(name)) return "bad_name";
+  if (!validFileName(place, name)) return "bad_name";
 
   FIL f;
-  if (f_open(&f, filePath(name).c_str(), FA_READ) != FR_OK) return "not_found";
+  if (f_open(&f, filePath(place, name).c_str(), FA_READ) != FR_OK) return "not_found";
   static uint8_t buffer[CHUNK_MAX];
   static unsigned char encoded[CHUNK_MAX * 4 / 3 + 8];
   UINT read = 0;
@@ -309,6 +460,9 @@ const Command COMMANDS[] = {
     {"upload_chunk", cmdUploadChunk, true},
     {"upload_end", cmdUploadEnd, true},
     {"read", cmdRead, true},
+    {"list", cmdList, true},
+    {"delete_dir", cmdDeleteDir, true},
+    {"rescan", cmdRescan, true},
     {"fw_begin", cmdFwBegin, false},
     {"fw_chunk", cmdFwChunk, false},
     {"fw_end", cmdFwEnd, false},

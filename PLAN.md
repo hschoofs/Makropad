@@ -140,7 +140,12 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 - Zeilen, die nicht mit `{` beginnen, sind Protokollausgaben (Konsole der App)
 - Befehle: `info`, `ping`, `get_settings`, `set_settings`, `get_macros`, `set_macros`, `run_macro`,
   `list_gifs`, `set_gif`, `delete`, `upload_begin` / `upload_chunk` (Base64) / `upload_end`, `read` (Datei in Teilen),
-  `fw_begin` (`size`) / `fw_chunk` (Base64, der Reihe nach) / `fw_end` (prüft das Image, Neustart ca. 0,5 s nach der Antwort)
+  `fw_begin` (`size`) / `fw_chunk` (Base64, der Reihe nach) / `fw_end` (prüft das Image, Neustart ca. 0,5 s nach der Antwort),
+  `list` (`dir` → `files: [{name, size, dir}]`), `delete_dir` (ein Tier-Ordner samt Dateien), `rescan` (Hintergründe,
+  Tiere und GIFs neu einlesen; nach Uploads in Unterordner nötig)
+- Ordner (`dir`) bei `upload_begin`, `read`, `delete`, `list` (ab Firmware 0.8.0, `info.folders`): `""` = Hauptordner
+  (GIFs, wie bisher), `backgrounds`, `pets` (nur `list`), `pets/<Ordner>` (Animationen + `pet.json`). Grenzen:
+  Hintergrund 1 MB, Tier-GIF 512 KB, `pet.json` 16 KB. Ordner werden beim Hochladen angelegt.
 - `info` zusätzlich: `firmware_max_bytes` (Platz für ein Update, 0/fehlt = nicht möglich), `firmware_slot`,
   `firmware_pending` (neue Version auf Probe), `firmware_rolled_back` (letzte neue Version abgestürzt)
 - Einstellungen (`get_settings` / `set_settings`): `brightness`, `leds`, `screensaver_s`, `sleep_s`, `sleep_dim` (Display nur dimmen), `scroll_reverse`,
@@ -162,7 +167,8 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
   (Empfangspuffer 16 KB, eine Zeile max. 8 KB).
 - Fehlercodes (Englisch, die App übersetzt): `bad_json`, `unknown_cmd`, `bad_request`, `storage_unavailable`, `save_failed`,
   `macro_count`, `macro_name`, `macro_symbol`, `macro_key`, `bad_index`, `bad_name`, `bad_size`, `no_space`, `not_found`,
-  `io_error`, `no_upload`, `bad_data`, `incomplete`, `busy` (Neustart läuft), `no_slot`, `bad_image`
+  `io_error`, `no_upload`, `bad_data`, `incomplete`, `busy` (Neustart läuft), `no_slot`, `bad_image`, `bad_dir`,
+  `not_empty`
 - Firmware: `src/applink.cpp` (Protokoll), `src/devconfig.cpp` (Datei), Testwerkzeug `tools/makropad_cli.py`
 
 ### Reihenfolge
@@ -463,8 +469,13 @@ die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede 
   Stufen bringen nur Musik/Geräusche.
 - **Ideen für Hintergründe:** Lieblingsplätze aus der Wohnung (Sofa, Fensterbank mit Regen, Kratzbaum), Kaminabend
   mit Flackern, Sommerwiese mit Schmetterlingen, Sternennacht.
-- **Offen:** App-Bereich „Hintergründe“ (Vorschau, Hochladen, Löschen, Auswahl; Firmware liefert `background` und
-  `background_options` schon), weitere Hintergründe, Wechsel nach Tages-/Jahreszeit.
+- ✅ **App-Seite „Tiere & Hintergründe“** (`app/src/lib/pages/Scenes.svelte`, Logik `app/src/lib/scenes.ts`):
+  runde Vorschau wie auf dem Display (Hintergrund + Grundhaltung des Tiers an `finn_x`/`finn_y` aus dem
+  GIF-Kommentar, gespiegelt wie in der Firmware), Karten zum Auswählen (`set_settings` `pet` / `background`),
+  Hochladen (Tier = Ordner mit `pet.json` + 64×64-GIFs, Pflicht-Animationen werden geprüft; Hintergrund = 80×80-GIF
+  bis 1 MB), Löschen. Vorschauen werden wie bei den GIFs in IndexedDB zwischengespeichert; Finn liegt als
+  `app/static/pets/finn-idle.gif` in der App. Schatten und Einfärbung zeigt die Vorschau nicht.
+- **Offen:** weitere Hintergründe, Wechsel nach Tages-/Jahreszeit; Fotos in der App zu Hintergründen umwandeln.
 
 ## Arbeitsweise
 

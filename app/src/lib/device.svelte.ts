@@ -20,6 +20,7 @@ export interface DeviceInfo {
   firmware_slot?: string;
   firmware_pending?: boolean; // neue Version laeuft noch auf Probe
   firmware_rolled_back?: boolean; // eine neue Version ist abgestuerzt, die vorige laeuft wieder
+  folders?: boolean; // Hintergruende und Tiere ueber die App verwalten (list, delete_dir, rescan, "dir")
 }
 
 export interface Status {
@@ -60,6 +61,9 @@ export interface DeviceSettings {
   // Encoder-Knopf: je Modus (Lautstärke, Scrollen, Zoom) die Aktion als Kennung, z. B. "mute" oder "macro:2"
   // (fehlt bei aelterer Firmware)
   buttons?: ButtonRow[];
+  // Hintergrund: Datei in backgrounds/, "" = keiner (fehlt bei aelterer Firmware)
+  background?: string;
+  background_options?: string[];
   // Haustier: Ordner auf dem Laufwerk, "" = eingebauter Finn (fehlt bei aelterer Firmware)
   pet?: string;
   pet_options?: { id: string; name: string }[];
@@ -124,6 +128,8 @@ const ERRORS: Record<string, string> = {
   version_mismatch: "Nach dem Neustart läuft eine andere Version als erwartet.",
   download_failed: "Die Firmware konnte nicht heruntergeladen werden (Internetverbindung?).",
   checksum: "Die heruntergeladene Firmware ist beschädigt – bitte erneut versuchen.",
+  bad_dir: "Ungültiger Ordner.",
+  not_empty: "Der Ordner enthält Unterordner und wird nicht gelöscht.",
 };
 
 export function errorText(error: unknown): string {

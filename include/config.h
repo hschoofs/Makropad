@@ -8,7 +8,7 @@ namespace config {
 
 // --- Firmware / PC-App ---
 // Als Makro, damit die Kennung im Image (src/ota.cpp) daraus zusammengesetzt werden kann
-#define MAKROPAD_FIRMWARE_VERSION "0.7.2"
+#define MAKROPAD_FIRMWARE_VERSION "0.8.0"
 constexpr const char *FIRMWARE_VERSION = MAKROPAD_FIRMWARE_VERSION;
 constexpr int PROTOCOL_VERSION = 1;
 // App gilt als getrennt, wenn so lange keine Nachricht kam (die App sendet alle 2 s "ping")

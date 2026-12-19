@@ -7,13 +7,15 @@
   import Gifs from "$lib/pages/Gifs.svelte";
   import Macros from "$lib/pages/Macros.svelte";
   import Overview from "$lib/pages/Overview.svelte";
+  import Scenes from "$lib/pages/Scenes.svelte";
   import Settings from "$lib/pages/Settings.svelte";
 
-  type PageId = "overview" | "macros" | "gifs" | "settings" | "console";
+  type PageId = "overview" | "macros" | "scenes" | "gifs" | "settings" | "console";
 
   const NAV: { id: PageId; label: string; icon: string; soon?: boolean }[] = [
     { id: "overview", label: "Übersicht", icon: "home" },
     { id: "macros", label: "Makros", icon: "keyboard" },
+    { id: "scenes", label: "Tiere & Hintergründe", icon: "eye_open" },
     { id: "gifs", label: "GIFs", icon: "image" },
     { id: "settings", label: "Einstellungen", icon: "settings" },
     { id: "console", label: "Konsole", icon: "list" },
@@ -76,6 +78,8 @@
       <Overview navigate={(p) => (page = p as PageId)} />
     {:else if page === "macros"}
       <Macros />
+    {:else if page === "scenes"}
+      <Scenes />
     {:else if page === "gifs"}
       <Gifs />
     {:else if page === "settings"}
