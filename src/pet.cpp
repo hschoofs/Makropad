@@ -5,24 +5,21 @@
 
 #include "background.h"
 #include "cat_sprites.h"  // Herzen, Sterne, "Z"
-#include "finn_sprites.h"
 #include "font_de.h"
 #include "mode.h"
+#include "pets.h"
 #include "settings.h"
 
 namespace {
 
 // ---------- Bild ----------
-// Hintergrund (80x80), Finn (64x64, Paletten-Indizes) und die Effekte werden in einer kleinen Leinwand
+// Hintergrund (80x80), das Tier (64x64, Paletten-Indizes, siehe pets.h) und die Effekte werden in einer kleinen Leinwand
 // zusammengesetzt und dann 3-fach vergroessert in ein RGB565-Bild kopiert, das LVGL anzeigt (ganzes Display).
 constexpr int SCALE = 3;
 constexpr int CANVAS = background::SIZE;    // 80 logische Pixel
 constexpr int IMG_SIZE = CANVAS * SCALE;     // 240 px
 constexpr lv_opa_t SLEEP_DARKEN = 110;       // schlaeft Finn, wird der Hintergrund dunkler
-// Schatten unter Finn (nur mit Hintergrund): flache Ellipse unter den Pfoten, relativ zu Finns Ecke
-constexpr int SHADOW_CX = 28;
-constexpr int SHADOW_CY = 62;
-constexpr int SHADOW_RX = 24;
+// Schatten unter dem Tier (nur mit Hintergrund): flache Ellipse unter den Pfoten (Mitte/Breite aus pets)
 constexpr int SHADOW_RY = 4;
 
 constexpr uint32_t TICK_MS = 30;             // so oft wird geprueft, ob sich das Bild aendert
@@ -41,12 +38,12 @@ lv_obj_t *infoLabel;
 lv_obj_t *dots[MODE_COUNT];
 lv_img_dsc_t dsc;
 uint16_t *pixels = nullptr;  // IMG_SIZE x IMG_SIZE, RGB565 wie von LVGL erwartet
-uint16_t finnColors[FINN_PALETTE_SIZE];
+uint16_t petColors[256];
 uint16_t effectColors[CAT_PALETTE_SIZE];
 uint16_t canvas[CANVAS][CANVAS];
 
-// Ein Bild ist eine Liste von Ebenen: ein Finn-Bild und ggf. Effekte darueber
-constexpr uint16_t EFFECT = 0x8000;  // Kennung fuer Effekt-Teile (sonst Index in FINN_FRAMES)
+// Ein Bild ist eine Liste von Ebenen: ein Bild des Tiers und ggf. Effekte darueber
+constexpr uint16_t EFFECT = 0x8000;  // Kennung fuer Effekt-Teile (sonst Bild-Index, pets::frame())
 struct Op {
   uint16_t id;
   int8_t x, y;
@@ -57,7 +54,8 @@ int opCount = 0;
 Op drawn[MAX_OPS];
 int drawnCount = -1;  // -1 = neu zeichnen erzwingen
 bool drawnDark = false;
-uint32_t lookRevision = 0;  // Stand von background::revision(), fuer den Finns Farben berechnet sind
+uint32_t lookRevision = 0;  // Stand von background::revision(), fuer den die Farben berechnet sind
+uint32_t petRevision = 0;   // Stand von pets::revision()
 // Finns Position in der Leinwand (vom Hintergrund vorgegeben)
 int finnX = background::FINN_DEFAULT;
 int finnY = background::FINN_DEFAULT;
@@ -68,35 +66,37 @@ enum class Act : uint8_t {
   Count
 };
 
-// Eine Animation von Finn: welche Bilder (Positionen in der Animation) in welchem Takt
+// Ein Ablauf: welche Animation des Tiers, in welcher Reihenfolge, in welchem Takt.
+// Ohne 'steps' laufen alle Bilder der Animation durch (je nach Tier verschieden viele);
+// 'repeat' > 1 wiederholt sie ohne Bild 0, 'reverse' spielt sie rueckwaerts.
 struct Seq {
-  uint8_t anim;
-  const int8_t *steps;
-  uint8_t count;
-  uint16_t stepMs;
+  pets::Anim anim;
+  const int8_t *steps;  // feste Bildfolge (Positionen in der Animation) oder nullptr
+  uint8_t stepCount;
+  uint8_t repeat;
+  bool reverse;
+  uint16_t stepMs;      // Takt, falls das Tier keinen eigenen hat
 };
 
-const int8_t ALL[] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+// "look": Bilder 1-3 hoch, 5-7 runter (siehe PLAN.md, Bild-Regeln)
 const int8_t LOOK_UP[] = {0, 1, 2, 2, 2, 2, 1, 0};
 const int8_t LOOK_DOWN[] = {0, 5, 6, 6, 6, 6, 5, 0};
-const int8_t DIZZY[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 7, 8};
-const int8_t WAKE[] = {8, 7, 6, 5, 4, 3, 2, 1, 0};
 
 const Seq SEQS[] = {
-    {0, nullptr, 0, 0},                       // None
-    {FINN_HAPPY, ALL, 9, 100},                // Happy
-    {FINN_ANNOYED, ALL, 9, 100},              // Annoyed
-    {FINN_LOOK, LOOK_UP, 8, 120},             // LookUp
-    {FINN_LOOK, LOOK_DOWN, 8, 120},           // LookDown
-    {FINN_ZOOM, ALL, 9, 100},                 // Zoom
-    {FINN_MUTE, ALL, 9, 110},                 // Mute
-    {FINN_HOP, ALL, 9, 80},                   // Jump
-    {FINN_PETTED, ALL, 9, 150},               // Petted
-    {FINN_DIZZY, DIZZY, sizeof(DIZZY), 80},   // Dizzy
-    {FINN_YAWN, ALL, 9, 150},                 // Yawn
-    {FINN_LOOK, ALL, 9, 160},                 // LookAround
-    {FINN_LIE_DOWN, ALL, 9, 170},             // FallAsleep
-    {FINN_LIE_DOWN, WAKE, 9, 70},             // WakeUp
+    {pets::IDLE, nullptr, 0, 1, false, 0},        // None
+    {pets::HAPPY, nullptr, 0, 1, false, 100},     // Happy
+    {pets::ANNOYED, nullptr, 0, 1, false, 100},   // Annoyed
+    {pets::LOOK, LOOK_UP, 8, 1, false, 120},      // LookUp
+    {pets::LOOK, LOOK_DOWN, 8, 1, false, 120},    // LookDown
+    {pets::ZOOM, nullptr, 0, 1, false, 100},      // Zoom
+    {pets::MUTE, nullptr, 0, 1, false, 110},      // Mute
+    {pets::HOP, nullptr, 0, 1, false, 80},        // Jump
+    {pets::PETTED, nullptr, 0, 1, false, 150},    // Petted
+    {pets::DIZZY, nullptr, 0, 3, false, 80},      // Dizzy
+    {pets::YAWN, nullptr, 0, 1, false, 150},      // Yawn
+    {pets::LOOK, nullptr, 0, 1, false, 160},      // LookAround
+    {pets::LIE_DOWN, nullptr, 0, 1, false, 170},  // FallAsleep
+    {pets::LIE_DOWN, nullptr, 0, 1, true, 70},    // WakeUp
 };
 static_assert(sizeof(SEQS) / sizeof(SEQS[0]) == (int)Act::Count, "SEQS passt nicht zu Act");
 
@@ -115,9 +115,35 @@ int lastTurnDir = 0;
 uint32_t reversalTimes[DIZZY_REVERSALS] = {};
 int reversalIndex = 0;
 
-uint32_t seqDuration(Act a) {
+uint16_t seqStepMs(Act a) {
+  const pets::Clip &c = pets::clip(SEQS[(int)a].anim);
+  return c.stepMs ? c.stepMs : SEQS[(int)a].stepMs;
+}
+
+int seqLength(Act a) {
   const Seq &s = SEQS[(int)a];
-  return (uint32_t)s.count * s.stepMs;
+  if (s.steps) return s.stepCount;
+  const int n = pets::clip(s.anim).count;
+  return n + (s.repeat - 1) * max(n - 1, 0);
+}
+
+// Bild (Index fuer pets::frame()) fuer Schritt 'step' des Ablaufs
+uint16_t seqFrame(Act a, int step) {
+  const Seq &s = SEQS[(int)a];
+  const pets::Clip &c = pets::clip(s.anim);
+  const int n = c.count;
+  int i;
+  if (s.steps) {
+    i = min<int>(s.steps[step], n - 1);
+  } else {
+    i = step < n ? step : 1 + (step - n) % max(n - 1, 1);
+    if (s.reverse) i = n - 1 - i;
+  }
+  return c.frames[constrain(i, 0, n - 1)];
+}
+
+uint32_t seqDuration(Act a) {
+  return (uint32_t)seqLength(a) * seqStepMs(a);
 }
 
 void scheduleIdle(uint32_t now) {
@@ -166,8 +192,7 @@ void add(uint16_t id, int x, int y) {
 void build(uint32_t now) {
   // Laufende Animation fortschreiben
   if (act != Act::None) {
-    const Seq &s = SEQS[(int)act];
-    if (now - actStart >= (uint32_t)s.count * s.stepMs) {
+    if (now - actStart >= seqDuration(act)) {
       const Act finished = act;
       if (again) {
         actStart = now;
@@ -199,13 +224,14 @@ void build(uint32_t now) {
   }
 
   if (asleep) {
-    const FinnAnimDef &anim = FINN_ANIMS[FINN_SLEEP];
-    const int step = ((now - sleepStart) / SLEEP_FRAME_MS) % (anim.count - 1);  // letztes Bild = erstes
-    add(anim.frames[step], 0, 0);
+    const pets::Clip &sleep = pets::clip(pets::SLEEP);
+    const int step = ((now - sleepStart) / SLEEP_FRAME_MS) % max(sleep.count - 1, 1);  // letztes Bild = erstes
+    add(sleep.frames[step], 0, 0);
     // zwei "Z" steigen nacheinander vom Kopf auf, erst klein, dann gross
     for (int k = 0; k < 2; ++k) {
       const uint32_t t = (now + k * 1600) % 3200;
-      add(EFFECT | (t < 1600 ? CAT_ZZZ : CAT_ZZZ_BIG), 48 + t / 500, 32 - (int)(t / 150));
+      add(EFFECT | (t < 1600 ? CAT_ZZZ : CAT_ZZZ_BIG), pets::sleepHeadX() + t / 500,
+          pets::sleepHeadY() - (int)(t / 150));
     }
     return;
   }
@@ -215,39 +241,43 @@ void build(uint32_t now) {
       blinkEnd = now + BLINK_MS;
       nextBlink = now + random(2500, 6000);
     }
-    add((int32_t)(blinkEnd - now) > 0 ? FINN_FRAME_BLINK : FINN_FRAME_BASE, 0, 0);
+    // Grundhaltung; Bild 1 von "idle" = Blinzeln
+    const pets::Clip &idle = pets::clip(pets::IDLE);
+    const bool blink = (int32_t)(blinkEnd - now) > 0 && idle.count > 1;
+    add(idle.frames[blink ? 1 : 0], 0, 0);
     return;
   }
 
-  const Seq &s = SEQS[(int)act];
   const uint32_t t = now - actStart;
-  const int step = min<int>(t / s.stepMs, s.count - 1);
-  add(FINN_ANIMS[s.anim].frames[s.steps[step]], 0, 0);
+  const int step = min<int>(t / seqStepMs(act), seqLength(act) - 1);
+  add(seqFrame(act, step), 0, 0);
 
+  const int hx = pets::headX();
+  const int hy = pets::headY();
   if (act == Act::Petted) {
-    // drei Herzen steigen versetzt auf
-    static const int HEART_X[] = {30, 55, 41};
+    // drei Herzen steigen versetzt ueber dem Kopf auf
+    static const int HEART_DX[] = {-16, 9, -5};
     for (int k = 0; k < 3; ++k) {
       const int ht = (int)t - k * 350;
-      if (ht >= 0 && ht < 1100) add(EFFECT | CAT_HEART, HEART_X[k], 22 - ht * 20 / 1100);
+      if (ht >= 0 && ht < 1100) add(EFFECT | CAT_HEART, hx + HEART_DX[k], hy + 8 - ht * 20 / 1100);
     }
   } else if (act == Act::Dizzy) {
     // drei Sterne kreisen ueber dem Kopf
     for (int k = 0; k < 3; ++k) {
       const float a = now * (2 * PI / 900.0f) + k * (2 * PI / 3);
-      add(EFFECT | CAT_STAR, 44 + (int)lroundf(12 * cosf(a)), 1 + (int)lroundf(3 * sinf(a)));
+      add(EFFECT | CAT_STAR, hx - 2 + (int)lroundf(12 * cosf(a)), hy - 13 + (int)lroundf(3 * sinf(a)));
     }
   }
 }
 
 // ---------- Zeichnen ----------
-// Finns Farben passend zum Licht des Hintergrunds einfaerben
+// Farben des Tiers passend zum Licht des Hintergrunds einfaerben
 void applyTint() {
   const uint8_t pct = background::tintPercent();
   const lv_color_t tint = lv_color_hex(background::tintColor());
-  for (int i = 0; i < FINN_PALETTE_SIZE; ++i) {
-    const lv_color_t c = lv_color_hex(FINN_PALETTE[i]);
-    finnColors[i] = pct ? lv_color_mix(tint, c, pct * 255 / 100).full : c.full;
+  for (int i = 0; i < pets::paletteSize(); ++i) {
+    const lv_color_t c = lv_color_hex(pets::paletteColor(i));
+    petColors[i] = pct ? lv_color_mix(tint, c, pct * 255 / 100).full : c.full;
   }
 }
 
@@ -255,13 +285,14 @@ void applyTint() {
 void drawShadow() {
   const int pct = background::shadowPercent();
   if (!pct) return;
-  const int cx = finnX + SHADOW_CX;
-  const int cy = finnY + SHADOW_CY;
+  const int cx = finnX + pets::shadowX();
+  const int cy = finnY + pets::shadowY();
+  const int rx = max(pets::shadowRadius(), 1);
   for (int y = cy - SHADOW_RY; y <= cy + SHADOW_RY; ++y) {
     if (y < 0 || y >= CANVAS) continue;
-    for (int x = cx - SHADOW_RX; x <= cx + SHADOW_RX; ++x) {
+    for (int x = cx - rx; x <= cx + rx; ++x) {
       if (x < 0 || x >= CANVAS) continue;
-      const float dx = (float)(x - cx) / SHADOW_RX;
+      const float dx = (float)(x - cx) / rx;
       const float dy = (float)(y - cy) / SHADOW_RY;
       const float d = dx * dx + dy * dy;
       if (d > 1.0f) continue;
@@ -303,14 +334,14 @@ void render(bool dark) {
         }
       }
     } else {
-      const uint8_t *src = FINN_FRAMES[op.id];
-      for (int y = 0; y < FINN_SIZE; ++y) {
+      const uint8_t *src = pets::frame(op.id);
+      for (int y = 0; y < pets::SIZE; ++y) {
         const int cy = op.y + y;
         if (cy < 0 || cy >= CANVAS) continue;
-        for (int x = 0; x < FINN_SIZE; ++x) {
+        for (int x = 0; x < pets::SIZE; ++x) {
           const int cx = op.x + x;
-          const uint8_t c = src[y * FINN_SIZE + x];
-          if (c && cx >= 0 && cx < CANVAS) canvas[cy][cx] = finnColors[c];
+          const uint8_t c = src[y * pets::SIZE + x];
+          if (c && cx >= 0 && cx < CANVAS) canvas[cy][cx] = petColors[c];
         }
       }
     }
@@ -333,7 +364,16 @@ void placeInfo();
 void frame(uint32_t now, bool force) {
   if (!force && now - lastTick < TICK_MS) return;
   lastTick = now;
-  const bool bgChanged = background::update(now);
+  bool bgChanged = background::update(now);
+  if (pets::update() || pets::revision() != petRevision) {
+    // anderes Tier: laufenden Ablauf beenden (die Bilder passen nicht mehr), Farben neu berechnen
+    petRevision = pets::revision();
+    act = Act::None;
+    queued = Act::None;
+    again = false;
+    lookRevision = 0;
+    bgChanged = true;
+  }
   if (background::revision() != lookRevision) {
     lookRevision = background::revision();
     applyTint();
@@ -381,6 +421,7 @@ namespace pet {
 bool begin(lv_obj_t *screen) {
   pixels = static_cast<uint16_t *>(heap_caps_malloc(IMG_SIZE * IMG_SIZE * sizeof(uint16_t), MALLOC_CAP_SPIRAM));
   if (!pixels) return false;
+  petRevision = pets::revision();
   applyTint();
   for (int i = 0; i < CAT_PALETTE_SIZE; ++i) effectColors[i] = rgb565(CAT_PALETTE[i]);
 
@@ -541,6 +582,10 @@ void poke() {
 void stroke() {
   if (!layer) return;
   interact(millis(), Act::Petted);
+}
+
+uint32_t ledColor() {
+  return pets::petColor();
 }
 
 }  // namespace pet

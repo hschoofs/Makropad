@@ -10,6 +10,7 @@
 #include "config.h"
 #include "finn_sprites.h"
 #include "ff.h"
+#include "gifinfo.h"
 #include "gifs.h"
 #include "out.h"
 #include "storage.h"
@@ -55,63 +56,25 @@ void unload() {
   data = nullptr;
 }
 
-// Unterbloecke ueberspringen; liefert die Position hinter dem Block-Ende. 'text' sammelt den Inhalt (optional).
-size_t skipSubBlocks(const uint8_t *d, size_t n, size_t p, String *text) {
-  while (p < n && d[p] != 0) {
-    const size_t len = d[p];
-    if (text) {
-      for (size_t k = 1; k <= len && p + k < n; ++k) *text += (char)d[p + k];
-    }
-    p += len + 1;
-  }
-  return p + 1;
-}
-
-// Zahl hinter "key=" im Kommentar; -1, wenn nicht vorhanden
-long keyValue(const String &text, const char *key) {
-  const int i = text.indexOf(key);
-  if (i < 0) return -1;
-  return strtol(text.c_str() + i + strlen(key), nullptr, 10);
-}
-
-// GIF durchgehen: Anzahl der Bilder und Finns Aussehen aus einem Kommentar (siehe background.h)
+// Finns Aussehen aus dem Kommentar (siehe background.h); liefert die Anzahl der Bilder
 int parseInfo(const uint8_t *d, size_t n) {
   posX = posY = background::FINN_DEFAULT;
   shadow = DEFAULT_SHADOW;
   tint = 0;
   tintPct = 0;
-  if (n < 13) return 0;
-  size_t p = 13;
-  if (d[10] & 0x80) p += 3 * (1 << ((d[10] & 7) + 1));  // globale Farbtabelle
-  int images = 0;
-  while (p < n) {
-    const uint8_t type = d[p++];
-    if (type == 0x21 && p < n) {  // Erweiterung
-      const uint8_t label = d[p++];
-      String text;
-      p = skipSubBlocks(d, n, p, label == 0xFE ? &text : nullptr);
-      if (label != 0xFE) continue;
-      const long x = keyValue(text, "finn_x=");
-      const long y = keyValue(text, "finn_y=");
-      const long s = keyValue(text, "shadow=");
-      if (x >= 0) posX = constrain(x, 0, background::SIZE - FINN_SIZE);
-      if (y >= 0) posY = constrain(y, 0, background::SIZE - FINN_SIZE);
-      if (s >= 0) shadow = constrain(s, 0, 100);
-      const int t = text.indexOf("tint=");
-      if (t >= 0) {
-        char *end = nullptr;
-        tint = strtoul(text.c_str() + t + 5, &end, 16) & 0xFFFFFF;
-        tintPct = (end && *end == ',') ? constrain(atoi(end + 1), 0, 100) : 0;
-      }
-    } else if (type == 0x2C && p + 9 <= n) {  // Bild
-      const uint8_t flags = d[p + 8];
-      p += 9;
-      if (flags & 0x80) p += 3 * (1 << ((flags & 7) + 1));  // lokale Farbtabelle
-      p = skipSubBlocks(d, n, p + 1, nullptr);             // +1: LZW-Startgroesse
-      ++images;
-    } else {
-      break;  // Ende (0x3B) oder unbekannt
-    }
+  String text;
+  const int images = gifinfo::scan(d, n, &text);
+  const long x = gifinfo::keyValue(text, "finn_x=");
+  const long y = gifinfo::keyValue(text, "finn_y=");
+  const long s = gifinfo::keyValue(text, "shadow=");
+  if (x >= 0) posX = constrain(x, 0, background::SIZE - FINN_SIZE);
+  if (y >= 0) posY = constrain(y, 0, background::SIZE - FINN_SIZE);
+  if (s >= 0) shadow = constrain(s, 0, 100);
+  const int t = text.indexOf("tint=");
+  if (t >= 0) {
+    char *end = nullptr;
+    tint = strtoul(text.c_str() + t + 5, &end, 16) & 0xFFFFFF;
+    tintPct = (end && *end == ',') ? constrain(atoi(end + 1), 0, 100) : 0;
   }
   return images;
 }

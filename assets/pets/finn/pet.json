@@ -1,0 +1,18 @@
+{
+  "name": "Finn",
+  "head": [
+    46,
+    14
+  ],
+  "sleep_head": [
+    48,
+    32
+  ],
+  "shadow": [
+    28,
+    62,
+    24
+  ],
+  "pet_color": "FF6FA8",
+  "treat": "fish"
+}

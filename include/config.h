@@ -67,6 +67,10 @@ constexpr size_t GIF_MAX_BYTES = 4 * 1024 * 1024;  // groessere Dateien werden u
 // --- Hintergruende fuer Finn (GIF 80x80) ---
 constexpr const char *BACKGROUND_DIR = "/backgrounds";
 constexpr size_t BACKGROUND_MAX_BYTES = 1024 * 1024;
+// Haustiere: ein Unterordner pro Tier (siehe pets.h)
+constexpr const char *PET_DIR = "/pets";
+constexpr size_t PET_GIF_MAX_BYTES = 512 * 1024;  // je Animation
+constexpr int PET_MAX_FRAMES = 600;               // je Tier (je Bild 4 KB im PSRAM)
 
 // --- LED-Ring ---
 constexpr uint32_t LED_COLOR = 0x2EBD59;       // Startfarbe = Farbe des Modus Lautstaerke (mode.h)

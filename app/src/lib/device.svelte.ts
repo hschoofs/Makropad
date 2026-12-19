@@ -55,6 +55,9 @@ export interface DeviceSettings {
   // Encoder-Knopf: je Modus (Lautstärke, Scrollen, Zoom) die Aktion als Kennung, z. B. "mute" oder "macro:2"
   // (fehlt bei aelterer Firmware)
   buttons?: ButtonRow[];
+  // Haustier: Ordner auf dem Laufwerk, "" = eingebauter Finn (fehlt bei aelterer Firmware)
+  pet?: string;
+  pet_options?: { id: string; name: string }[];
   button_actions?: { id: string; name: string }[]; // feste Aktionen; Makros kommen dazu
 }
 

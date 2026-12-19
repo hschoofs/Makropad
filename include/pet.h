@@ -7,8 +7,6 @@
 // und die Katze reagiert darauf. Tippen streichelt sie.
 namespace pet {
 
-// Farbe, in der die LEDs beim Streicheln aufleuchten
-constexpr uint32_t PET_LED_COLOR = 0xFF6FA8;
 
 enum class Reaction : uint8_t {
   Happy,     // lauter
@@ -40,5 +38,7 @@ void turn(int steps);
 void poke();
 // Streicheln (Tippen)
 void stroke();
+// Farbe, in der die LEDs beim Streicheln aufleuchten (je Tier, pet.json)
+uint32_t ledColor();
 
 }  // namespace pet

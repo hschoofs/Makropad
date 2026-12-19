@@ -15,6 +15,7 @@
 #include "macros.h"
 #include "mode.h"
 #include "pet.h"
+#include "pets.h"
 #include "pins.h"
 #include "settings.h"
 #include "storage.h"
@@ -281,7 +282,7 @@ static void handleGesture(touch::Gesture g) {
   if (ui::catVisible()) {
     if (g == touch::Gesture::Tap) {
       ui::petCat();
-      leds::onColor(pet::PET_LED_COLOR);
+      leds::onColor(pet::ledColor());
       return;
     }
   } else if (ui::screensaverActive()) {
@@ -319,6 +320,7 @@ void setup() {
   devconfig::load();  // Makros + GIF-Status aus der Datei
   gifs::scan();
   background::scan();
+  pets::scan();
   hid::begin();
   input::begin();
   display::begin();
@@ -357,6 +359,7 @@ void loop() {
   if (storage::takeChanged()) {
     gifs::scan();
     background::scan();
+    pets::scan();
     ui::reloadScreensaver();
     out::printf("[%7lu] Laufwerk geaendert, %d GIFs\n", millis(), gifs::count());
   }

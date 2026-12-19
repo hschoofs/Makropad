@@ -1,0 +1,25 @@
+# Haustiere
+
+Ein Unterordner pro Tier. Zum Benutzen den Ordner auf das Makropad-Laufwerk nach `pets/` kopieren
+(z. B. `pets/tiger/`) und am Gerät unter Einstellungen → Modus → Haustier auswählen.
+
+| Ordner | Tier | Herkunft |
+|---|---|---|
+| finn | Finn | dieselben Bilder wie der eingebaute Finn (Vorlage und Prüfung des Ladens) |
+| tiger | Tiger | gezeichnete Test-Katze aus `tools/make_cat_sprites.py` |
+
+Erzeugt mit `python tools/make_pet.py [finn] [tiger]`.
+
+## Aufbau eines Tier-Ordners
+
+- `pet.json`: `name`, `head` [x, y] (Herzen/Sterne), `sleep_head` [x, y] (Schlaf-„Z“),
+  `shadow` [x, y, halbe Breite] (unter den Pfoten), `pet_color` (LED beim Streicheln, RRGGBB), `treat`,
+  optional `timing` {"happy": 120, …} in ms pro Bild
+- `<animation>.gif`: 64×64 Pixel, durchsichtiger Hintergrund, Bild 0 = Grundhaltung.
+  Pflicht: idle (Bild 1 = Blinzeln), happy, annoyed, look (Bilder 1–3 hoch, 5–7 runter), mute, hop, petted,
+  lie_down, sleep (beginnt mit dem letzten Bild von lie_down, letztes Bild = erstes).
+  Freiwillig (sonst Ersatz): zoom, dizzy, yawn, eat, groom, stretch, sneeze, walk, play, trick, bored, startle.
+- Höchstens 255 Farben pro Tier, 600 Bilder, 512 KB pro GIF.
+
+Beim Laden schreibt die Firmware eine Prüfsumme in die Konsole. Sie muss mit der von `make_pet.py` übereinstimmen;
+Finn vom Laufwerk hat dieselbe Prüfsumme wie der eingebaute Finn.

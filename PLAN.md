@@ -144,10 +144,10 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
   Farben als Zahl 0xRRGGBB: `mode_colors` (Lautstärke, Scrollen, Zoom), `led_fixed` + `led_color`, `mute_color`, `macro_color`;
   LEDs: `led_flash_ms` (Dauer des Aufleuchtens), `led_ambient` (Grundlicht 0–3), `led_idle` (Schoner: aus/gedimmt/atmen/kreisen),
   `saver_content` (`gifs` oder `cat`), `background` (Datei in `backgrounds/`, leer = keiner),
-  `buttons` (Encoder-Knopf: je Modus `{click, double, long}` mit Aktion `none`, `mute`, `mic_mute`, `play_pause`,
+  `pet` (Ordner in `pets/`, leer = eingebauter Finn), `buttons` (Encoder-Knopf: je Modus `{click, double, long}` mit Aktion `none`, `mute`, `mic_mute`, `play_pause`,
   `next`, `prev`, `zoom_reset` oder `macro:<Index>`);
   nur lesend: `*_options_*`, `background_options` (vorhandene Hintergründe), `led_palette` (am Gerät wählbare Farben),
-  `button_actions` (feste Aktionen mit Namen)
+  `button_actions` (feste Aktionen mit Namen), `pet_options` (`[{id, name}]`, zuerst Finn)
 - `set_macros` mit optionalem `remap` (neuer Index je altem Makro, -1 = gelöscht): die Knopf-Belegung zieht mit
 - Später (Live): `live` mit `volume`, `muted`, `app`
 - Die App gilt als verbunden, solange innerhalb von 5 s eine Nachricht kommt (`ping` alle 2 s);
@@ -235,17 +235,78 @@ wie gehabt (Modus, Einstellungen, Makros).
 - **Zufällige Ereignisse:** häufig gähnen, strecken, niesen, putzen, Schwanz jagen, einschlafen; selten Schmetterling
   oder Vogel, findet etwas (Socke, Knäuel). Mit Uhrzeit (vom PC über die App): abends müde, nachts schläft sie;
   besondere Tage (Weihnachtsmütze, Halloween, Geburtstag).
-- **Fortschritt:** Zubehör (Schleife, Brille …) für Meilensteine; in der App Name, Tierart, Statistik.
+- **Fortschritt:** Kunststücke für Meilensteine (Zubehör vorerst zurückgestellt); in der App Name, Tierart, Statistik.
 - **Grafik:** „Finn“, nach einem Foto als Pixel-Art (64×64, 3-fach vergrößert). Animationen mit PixelLab erzeugt
   (`assets/pet/`, Übersicht in `assets/pet/README.md`), umgewandelt mit `tools/make_finn_sprites.py`.
   Herzen, Sterne und „Z“ aus `tools/make_cat_sprites.py` (dort auch die erste, gezeichnete Test-Katze). Weitere Tiere später.
 
 Reihenfolge:
-1. Sprites (Katze: sitzen, blinzeln, gähnen, schlafen, Reaktionen), Schoner-Motiv „Katze“
+1. ✅ Sprites (Katze: sitzen, blinzeln, gähnen, schlafen, Reaktionen), Schoner-Motiv „Katze“
    (dann dauerhaft der Startbildschirm, kein Schoner mehr), kleine Modus-Info beim Bedienen, Reaktionen auf die Bedienung, Schwindel, Streicheln
-2. Putzen und Laufen, Stimmung + Leckerlis (in NVS gespeichert), Füttern, zufällige Ereignisse
-3. Uhrzeit/Datum von der App (Tageszeit, besondere Tage), Zubehör, App-Seite (Name, Statistik)
-4. Später: Tamagotchi-Modus, weitere Tiere, eigene Sprite-Sheets per App hochladen
+2. ✅ Mehrere Tiere (siehe unten): Animationsliste festgelegt, Tier-System mit Finn + Test-Katze „Tiger“
+3. Stimmung + Leckerlis (in NVS, **ein gemeinsamer Stand für alle Tiere**), Füttern, zufällige Ereignisse,
+   Putzen/Laufen/Spielen – zunächst mit Ersatz-Animationen
+4. Uhrzeit/Datum von der App (Tageszeit, besondere Tage), App-Seite (Name, Statistik, Tier wählen/hochladen)
+5. Animationen für alle Tiere gesammelt erzeugen (PixelLab Tier 1)
+6. Später: Tamagotchi-Modus, Zubehör (vorerst zurückgestellt: bräuchte pro Bild einen Ankerpunkt am Kopf)
+
+### Mehrere Tiere
+
+Tiere nach eigenen Fotos (wie Finn) und ausgedachte Charaktere; wechselbar im Gerätemenü (Modus → „Haustier“) und
+in der App. Grundsatz: **erst Animationsliste und Technik festlegen, Funktionen mit Ersatz-Animationen bauen,
+die Bilder ganz am Ende gesammelt pro Tier erzeugen** (einheitlicher Stil, jede Animation nur einmal pro Tier).
+
+- **Trennung Verhalten / Aussehen:** `pet.cpp` entscheidet *was* passiert (Reaktion, Stimmung, Ereignis) und
+  fordert eine Animation mit fester Bedeutung an; das Tier liefert die Bilder dazu. Bedeutungen sind tierneutral
+  („stumm“ statt „Ohren zuhalten“) – ein Hund darf es anders zeigen.
+- **Ablage:** ein Ordner pro Tier auf dem Laufwerk, `pets/<name>/` mit einem GIF pro Animation (`happy.gif` …)
+  und `pet.json`. Finn bleibt zusätzlich eingebaut, damit immer ein Tier da ist. Das gewählte Tier wird beim
+  Wechsel einmal in den PSRAM entpackt (ca. 1 s).
+- **Flüssigkeit:** GIF ist nur die Verpackung. Beim Laden werden die Bilder in genau das Format entpackt, das Finn
+  heute aus dem Flash nutzt (64×64, Palettenindex, 0 = durchsichtig); GIF ist verlustfrei (bis 255 Farben + durchsichtig,
+  Finn hat 208). Abspielen und Takt bleiben identisch → **gleich flüssig**. Prüfung: Finn als Ordner exportieren,
+  laden und pixelgenau mit dem eingebauten Finn vergleichen. Flüssiger wird es nur durch mehr Zwischenbilder
+  pro Animation; Platz ist genug (ein Tier mit ~20 Animationen ≈ 800 KB im PSRAM, nur das aktive Tier;
+  Laufwerk 12 MB).
+- **Bild-Regeln:** 64×64, eine Palette für alle Animationen eines Tiers, Bild 0 jeder Animation = Grundhaltung
+  (nahtlose Übergänge), Pfoten auf gleicher Höhe. „look“: Bilder 1–3 hoch, 5–7 runter. „sleep“ beginnt mit dem
+  letzten Bild von „lie_down“. Takt kommt aus der Firmware, `pet.json` darf ihn überschreiben.
+- **`pet.json`:** Name, Pfotenhöhe, Schattenbreite, LED-Farbe beim Streicheln, Leckerli-Art (Fisch, Knochen …),
+  ob „walk“ gespiegelt werden darf, optional Takt je Animation.
+- **Effekte** (Herzen, Sterne, Z, Wollknäuel, Leckerli, Schmetterling) gehören nicht zum Tier, sie gelten für alle.
+- **Test-Tier:** die gezeichnete Test-Katze aus `tools/make_cat_sprites.py` – prüft das Wechseln ohne PixelLab.
+- **Stand:** `src/pets.cpp` (Laden, Ersatz, eingebauter Finn), `src/pet.cpp` nutzt nur noch Bedeutungen;
+  Effekte hängen an Ankern aus `pet.json` (`head`, `sleep_head`, `shadow`). Auswahl im Gerätemenü (Modus →
+  Haustier, nur im Haustier-Modus) und in der App (Karte Modus); Protokoll `pet` / `pet_options`.
+  Modus heißt jetzt „Haustier“ statt „Katze“, Hinweise nennen das gewählte Tier. Ordner erzeugen mit
+  `tools/make_pet.py` (`assets/pets/finn`, `assets/pets/tiger`, Aufbau in `assets/pets/README.md`). Geladen wird
+  beim Schließen des Menüs; die Konsole zeigt eine Prüfsumme (Finn vom Laufwerk = eingebauter Finn).
+
+**Animationsliste** (Pflicht = jedes Tier muss sie haben; sonst springt der Ersatz ein):
+
+| Datei | Bedeutung | Einsatz | Pflicht | Ersatz | Finn |
+|---|---|---|---|---|---|
+| idle | Grundhaltung, Bild 1 = Blinzeln | immer | ja | – | ✅ |
+| happy | freut sich | Lauter, gute Laune | ja | – | ✅ |
+| annoyed | genervt | Leiser | ja | – | ✅ |
+| look | schaut hoch/runter | Scrollen, Umschauen | ja | – | ✅ |
+| mute | duckt sich | Stumm, Mikro stumm | ja | – | ✅ |
+| hop | springt | Aktionen, Makros, Moduswechsel | ja | – | ✅ |
+| petted | genießt | Streicheln | ja | – | ✅ |
+| lie_down | legt sich hin (rückwärts: steht auf) | Standby an/aus | ja | – | ✅ |
+| sleep | schläft, atmet | Standby | ja | – | ✅ |
+| zoom | beugt sich vor | Zoom | nein | look | ✅ |
+| dizzy | schwindelig | schnelles Hin und Her | nein | hop | ✅ |
+| yawn | gähnt | zufällig, abends öfter | nein | idle | ✅ |
+| eat | frisst ein Leckerli | Füttern (Display lang drücken) | nein | happy | – |
+| groom | putzt sich | zufällig, gute Laune | nein | idle | – |
+| stretch | streckt sich | nach dem Aufwachen | nein | yawn | – |
+| sneeze | niest | selten zufällig | nein | hop | – |
+| walk | läuft seitlich | Spielen, zum Rand und zurück | nein | hop | – |
+| play | spielt mit dem Wollknäuel | viel Drehen, gute Laune | nein | happy | – |
+| trick | Kunststück | sehr gute Laune, Meilenstein | nein | hop | – |
+| bored | liegt gelangweilt | Stimmung niedrig | nein | lie_down (letztes Bild halten) | – |
+| startle | erschrickt / staunt | Schmetterling, Vogel, Fund | nein | look | – |
 
 ### Hintergründe
 

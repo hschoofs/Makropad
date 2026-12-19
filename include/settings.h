@@ -40,6 +40,7 @@ struct Values {
   LedIdle ledIdle;      // LEDs im Standby (und im GIF-Schoner)
   // --- Finn ---
   char background[65];              // Datei im Ordner backgrounds/, leer = kein Hintergrund
+  char pet[33];                     // Ordner in pets/, leer = eingebauter Finn
   // --- Encoder-Knopf ---
   uint8_t buttons[MODE_COUNT][buttons::PRESS_COUNT];  // Aktion je Modus und Druckart (buttons::Action)
 };

@@ -1,0 +1,18 @@
+{
+  "name": "Tiger",
+  "head": [
+    32,
+    38
+  ],
+  "sleep_head": [
+    25,
+    41
+  ],
+  "shadow": [
+    31,
+    62,
+    15
+  ],
+  "pet_color": "FFA040",
+  "treat": "fish"
+}

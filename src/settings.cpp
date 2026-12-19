@@ -8,6 +8,7 @@
 #include "gifs.h"
 #include "leds.h"
 #include "macros.h"
+#include "pets.h"
 #include "applink.h"
 #include "background.h"
 #include "storage.h"
@@ -19,6 +20,7 @@ enum Item {
   SCREENSAVER,
   SAVER_MOTIF,
   BACKGROUND,
+  PET,
   SLEEP,
   SLEEP_DIM,
   LEDS,
@@ -44,7 +46,7 @@ struct Group {
   int count;
 };
 const Item DISPLAY_ITEMS[] = {BRIGHTNESS, SLEEP, SLEEP_DIM};
-const Item MODE_ITEMS[] = {SAVER_MOTIF, BACKGROUND, SCREENSAVER};
+const Item MODE_ITEMS[] = {SAVER_MOTIF, PET, BACKGROUND, SCREENSAVER};
 const Item LED_ITEMS[] = {LEDS, LED_COLOR, LED_DURATION, LED_AMBIENT, LED_IDLE};
 const Item INPUT_ITEMS[] = {BTN_CLICK, BTN_DOUBLE, BTN_LONG, SCROLL_DIRECTION};
 const Item SYSTEM_ITEMS[] = {USB_DRIVE, DEVICE_INFO};
@@ -113,6 +115,7 @@ settings::Values values = {
     0,
     settings::LedIdle::Dim,
     "",
+    "",  // eingebauter Finn
     {},  // Knopf-Belegung: Standard in begin()
 };
 Mode menuMode = Mode::Volume;
@@ -184,6 +187,7 @@ bool cat() {
 bool visible(Item item) {
   switch (item) {
     case BACKGROUND: return cat();
+    case PET: return cat();
     case SCREENSAVER: return !cat();  // mit Finn gibt es keinen Schoner, nur den Standby
     case SLEEP_DIM: return SLEEP_DELAYS_MS[values.sleepIndex] != 0;
     default: return true;
@@ -197,6 +201,25 @@ int backgroundChoice() {
     if (strcasecmp(background::fileName(i), values.background) == 0) return i + 1;
   }
   return -1;
+}
+
+// Auswahl des Tiers: 0 = eingebauter Finn, 1.. = Ordner; -1 = gespeicherter Ordner fehlt gerade
+int petChoice() {
+  if (!values.pet[0]) return 0;
+  for (int i = 0; i < pets::count(); ++i) {
+    if (strcasecmp(pets::folder(i), values.pet) == 0) return i + 1;
+  }
+  return -1;
+}
+
+void setPet(const char *folder) {
+  strlcpy(values.pet, folder, sizeof(values.pet));
+  pets::select(values.pet);
+}
+
+// Name des Tiers fuer Hinweise ("Finn schläft ein")
+const char *petName() {
+  return pets::currentName();
 }
 
 void setBackground(const char *name) {
@@ -277,6 +300,8 @@ void begin() {
     }
   }
   if (values.background[0] && !background::validName(values.background)) values.background[0] = '\0';
+  prefs.getString("pet", values.pet, sizeof(values.pet));
+  if (values.pet[0] && !pets::validFolder(values.pet)) values.pet[0] = '\0';
   prefs.end();
 }
 
@@ -284,6 +309,7 @@ void applyAll() {
   display::setBrightness(values.brightness);
   leds::refresh();
   background::select(values.background);
+  pets::select(values.pet);
 }
 
 const Values &get() {
@@ -356,6 +382,7 @@ const char *name(int item) {
     case SCREENSAVER: return "Schoner nach";
     case SAVER_MOTIF: return "Modus";
     case BACKGROUND: return "Hintergrund";
+    case PET: return "Haustier";
     case SLEEP: return "Standby nach";
     case SLEEP_DIM: return "Im Standby";
     case LEDS: return "Helligkeit";
@@ -379,6 +406,7 @@ const char *symbol(int item) {
     case SCREENSAVER: return LV_SYMBOL_PLAY;
     case SAVER_MOTIF: return LV_SYMBOL_HOME;
     case BACKGROUND: return LV_SYMBOL_DIRECTORY;
+    case PET: return LV_SYMBOL_HOME;
     case SLEEP: return LV_SYMBOL_POWER;
     case SLEEP_DIM: return LV_SYMBOL_EYE_CLOSE;
     case LEDS: return LV_SYMBOL_CHARGE;
@@ -406,6 +434,7 @@ const char *icon(int item) {
     case SCREENSAVER: return "hourglass";
     case SAVER_MOTIF: return "cat";
     case BACKGROUND: return "picture";
+    case PET: return "paw";
     case SLEEP: return "moon";
     case SLEEP_DIM: return "lamp";
     case LEDS: return "bulb_rays";
@@ -435,7 +464,12 @@ String valueText(int item) {
   switch (item) {
     case BRIGHTNESS: return String(values.brightness) + " %";
     case SCREENSAVER: return SAVER_TEXTS[values.saverIndex];
-    case SAVER_MOTIF: return values.saverMotif == SaverMotif::Cat ? "Katze" : "GIFs";
+    case SAVER_MOTIF: return values.saverMotif == SaverMotif::Cat ? "Haustier" : "GIFs";
+    case PET: {
+      const int choice = petChoice();
+      if (choice == 0) return "Finn";
+      return choice > 0 ? pets::name(choice - 1) : values.pet;
+    }
     case BACKGROUND: {
       if (!values.background[0]) return "Aus";
       String name = values.background;
@@ -513,6 +547,13 @@ String detailText(int item) {
     case SCREENSAVER:
       if (!screensaverDelayMs()) return "kein Schoner";
       return "ohne Bedienung startet der GIF-Schoner";
+    case PET: {
+      if (petChoice() < 0) return "Ordner fehlt";
+      if (pets::count() == 0) return "eingebaut; weitere im Ordner pets";
+      char text[40];
+      snprintf(text, sizeof(text), "%d weitere auf dem Laufwerk", pets::count());
+      return text;
+    }
     case BACKGROUND: {
       if (backgroundChoice() < 0) return "Datei fehlt";
       if (background::count() == 0) return "Ordner backgrounds leer";
@@ -521,8 +562,8 @@ String detailText(int item) {
       return text;
     }
     case SLEEP:
-      if (!sleepDelayMs()) return cat() ? "Finn bleibt wach, Display bleibt an" : "Display bleibt an";
-      return cat() ? "ohne Bedienung: Finn schläft ein" : "ohne Bedienung";
+      if (!sleepDelayMs()) return cat() ? String(petName()) + " bleibt wach, Display bleibt an" : "Display bleibt an";
+      return cat() ? String("ohne Bedienung: ") + petName() + " schläft ein" : "ohne Bedienung";
     case SLEEP_DIM:
       return values.sleepDim ? "Display dunkler" : "Display aus";
     case LED_COLOR:
@@ -531,9 +572,9 @@ String detailText(int item) {
       return "beim Drehen und Klicken";
     case LED_AMBIENT:
       if (!values.ambientIndex) return "nur Aufleuchten beim Bedienen";
-      return cat() ? "leuchtet, solange Finn wach ist" : "leuchtet bis Schoner oder Standby";
+      return cat() ? String("leuchtet, solange ") + petName() + " wach ist" : "leuchtet bis Schoner oder Standby";
     case LED_IDLE:
-      return cat() ? "während Finn schläft" : "im Schoner und im Standby";
+      return cat() ? String("während ") + petName() + " schläft" : "im Schoner und im Standby";
     case SCROLL_DIRECTION:
       return values.scrollReverse ? "Rechts drehen = hoch" : "Rechts drehen = runter";
     case BTN_CLICK:
@@ -641,6 +682,14 @@ void adjust(int item, int delta) {
       slot = buttons::optionAt(next);
       break;
     }
+    case PET: {
+      // 0 = Finn, 1..count = Ordner; ein fehlender Ordner wird beim Drehen ersetzt
+      const int current = petChoice();
+      const int next = current < 0 ? (step > 0 ? 1 : 0) : clampInt(current + step, 0, pets::count());
+      if (next == current) return;
+      setPet(next > 0 ? pets::folder(next - 1) : "");
+      break;
+    }
     case BACKGROUND: {
       // 0 = keiner, 1..count = Datei; eine fehlende Datei wird beim Drehen ersetzt
       const int current = backgroundChoice();
@@ -678,6 +727,7 @@ void save() {
   prefs.putUChar("ledambient", values.ambientIndex);
   prefs.putUChar("ledidle", (uint8_t)values.ledIdle);
   prefs.putString("bg", values.background);
+  prefs.putString("pet", values.pet);
   prefs.putBytes("buttons", values.buttons, sizeof(values.buttons));
   prefs.end();
   unsaved = false;
@@ -710,6 +760,8 @@ void toJson(JsonObject out) {
   out["led_idle"] = (int)values.ledIdle;
   out["background"] = values.background;
   background::listJson(out["background_options"].to<JsonArray>());
+  out["pet"] = values.pet;
+  pets::listJson(out["pet_options"].to<JsonArray>());
   // Knopf: je Modus {click, double, long} als Kennung ("mute", "macro:2" ...)
   JsonArray buttonsOut = out["buttons"].to<JsonArray>();
   for (int m = 0; m < MODE_COUNT; ++m) {
@@ -758,6 +810,10 @@ void fromJson(JsonObjectConst in) {
   if (in["background"].is<const char *>()) {
     const char *name = in["background"].as<const char *>();
     if (!name[0] || background::validName(name)) setBackground(name);
+  }
+  if (in["pet"].is<const char *>()) {
+    const char *folder = in["pet"].as<const char *>();
+    if (!folder[0] || pets::validFolder(folder)) setPet(folder);
   }
   if (in["buttons"].is<JsonArrayConst>()) {
     JsonArrayConst rows = in["buttons"].as<JsonArrayConst>();

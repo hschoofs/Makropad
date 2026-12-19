@@ -96,6 +96,9 @@
       settings.macro_color === DEFAULT_COLORS.macro_color,
   );
 
+  // Name des gewaehlten Tiers fuer die Hinweise
+  const petName = $derived(settings?.pet_options?.find((o) => o.id === settings?.pet)?.name ?? "Finn");
+
   // ---------- Encoder-Knopf ----------
   const PRESSES: { key: keyof ButtonRow; name: string }[] = [
     { key: "click", name: "Klick" },
@@ -168,7 +171,7 @@
           <div class="row-text">
             <span class="row-name">Standby nach</span>
             <span class="hint">
-              Ohne Bedienung: {settings.saver_content === "gifs" ? "" : "Finn schläft ein, "}Display {settings.sleep_dim ? "gedimmt" : "aus"}, LEDs wie unter „Im Standby“ beim LED-Ring
+              Ohne Bedienung: {settings.saver_content === "gifs" ? "" : `${petName} schläft ein, `}Display {settings.sleep_dim ? "gedimmt" : "aus"}, LEDs wie unter „Im Standby“ beim LED-Ring
             </span>
           </div>
           <select class="input select" value={settings.sleep_s} onchange={(e) => change("sleep_s", +e.currentTarget.value)}>
@@ -182,7 +185,7 @@
             <div class="row-icon"><Icon name="eye_close" size={18} /></div>
             <div class="row-text">
               <span class="row-name">Im Standby</span>
-              <span class="hint">Gedimmt: der schlafende Finn bzw. das GIF bleibt schwach sichtbar</span>
+              <span class="hint">Gedimmt: das schlafende Haustier bzw. das GIF bleibt schwach sichtbar</span>
             </div>
             <div class="segmented" role="group" aria-label="Im Standby">
               <button class:on={!settings.sleep_dim} onclick={() => change("sleep_dim", false)}>Aus</button>
@@ -201,14 +204,34 @@
               <span class="row-name">Modus</span>
               <span class="hint">
                 {settings.saver_content === "cat"
-                  ? "Finn ist immer zu sehen, auch beim Bedienen; Tippen streichelt ihn"
+                  ? `${petName} ist immer zu sehen, auch beim Bedienen; Tippen streichelt`
                   : "GIFs als Bildschirmschoner (ohne GIFs auf dem Gerät: Ringe)"}
               </span>
             </div>
             <div class="segmented" role="group" aria-label="Modus">
-              <button class:on={settings.saver_content === "cat"} onclick={() => change("saver_content", "cat")}>Katze</button>
+              <button class:on={settings.saver_content === "cat"} onclick={() => change("saver_content", "cat")}>Haustier</button>
               <button class:on={settings.saver_content === "gifs"} onclick={() => change("saver_content", "gifs")}>GIFs</button>
             </div>
+          </div>
+        {/if}
+        {#if settings.saver_content === "cat" && settings.pet_options}
+          <div class="row">
+            <div class="row-icon"><Icon name="home" size={18} /></div>
+            <div class="row-text">
+              <span class="row-name">Haustier</span>
+              <span class="hint">
+                Finn ist eingebaut; weitere Tiere liegen auf dem Laufwerk im Ordner <code>pets</code> (ein Unterordner pro
+                Tier)
+              </span>
+            </div>
+            <select class="input select" value={settings.pet ?? ""} onchange={(e) => change("pet", e.currentTarget.value)}>
+              {#each settings.pet_options as o (o.id)}
+                <option value={o.id}>{o.name}</option>
+              {/each}
+              {#if settings.pet && !settings.pet_options.some((o) => o.id === settings?.pet)}
+                <option value={settings.pet}>{settings.pet} (fehlt)</option>
+              {/if}
+            </select>
           </div>
         {/if}
         {#if settings.saver_content === "gifs"}
@@ -306,7 +329,7 @@
             <div class="row-text">
               <span class="row-name">Grundlicht</span>
               <span class="hint">
-                Leuchtet dauerhaft in der LED-Farbe, {settings.saver_content === "gifs" ? "bis Schoner oder Standby" : "solange Finn wach ist"}
+                Leuchtet dauerhaft in der LED-Farbe, {settings.saver_content === "gifs" ? "bis Schoner oder Standby" : `solange ${petName} wach ist`}
               </span>
             </div>
             <div class="segmented" role="group" aria-label="Grundlicht">
@@ -320,7 +343,7 @@
             <div class="row-text">
               <span class="row-name">Im Standby</span>
               <span class="hint">
-                {settings.saver_content === "gifs" ? "Im Schoner und im Standby" : "Während Finn schläft"}; „Gedimmt“ ist nie heller als das Grundlicht
+                {settings.saver_content === "gifs" ? "Im Schoner und im Standby" : `Während ${petName} schläft`}; „Gedimmt“ ist nie heller als das Grundlicht
               </span>
             </div>
             <div class="segmented" role="group" aria-label="LEDs im Standby">
