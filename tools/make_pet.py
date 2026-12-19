@@ -244,7 +244,17 @@ def make_rani():
     write_pet("rani", anims, meta)
 
 
+def make_kim():
+    """Kim: Mensch im dunklen Anzug, nach einem Bild (source/), mit denselben Animationen wie die Katzen."""
+    folder = os.path.join(ART, "kim")
+    base = finn.to_rgb_frame(finn.read_png(os.path.join(folder, "kim_64.png")))
+    anims = art_anims(folder, base, [(32, 14, 2, 2), (39, 14, 2, 2)])
+    meta = {"name": "Kim", "facing": "right", "head": [36, 13], "sleep_head": [48, 44],
+            "shadow": [33, 62, 16], "pet_color": "E5484D", "treat": "fish"}
+    write_pet("kim", anims, meta)
+
+
 if __name__ == "__main__":
-    which = sys.argv[1:] or ["finn", "tiger", "rani"]
+    which = sys.argv[1:] or ["finn", "tiger", "rani", "kim"]
     for w in which:
-        {"finn": make_finn, "tiger": make_tiger, "rani": make_rani}[w]()
+        {"finn": make_finn, "tiger": make_tiger, "rani": make_rani, "kim": make_kim}[w]()

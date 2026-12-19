@@ -1,0 +1,19 @@
+{
+  "name": "Kim",
+  "facing": "right",
+  "head": [
+    36,
+    13
+  ],
+  "sleep_head": [
+    48,
+    44
+  ],
+  "shadow": [
+    33,
+    62,
+    16
+  ],
+  "pet_color": "E5484D",
+  "treat": "fish"
+}

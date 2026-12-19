@@ -8,8 +8,9 @@ Ein Unterordner pro Tier. Zum Benutzen den Ordner auf das Makropad-Laufwerk nach
 | finn | Finn | dieselben Bilder wie der eingebaute Finn (Vorlage und Prüfung des Ladens) |
 | tiger | Tiger | gezeichnete Test-Katze aus `tools/make_cat_sprites.py` |
 | rani | Rani | PixelLab nach Fotos, Arbeitsdateien in `assets/pet_art/rani/` (alle Animationen) |
+| kim | Kim | Mensch im Anzug, PixelLab nach einem Bild, Arbeitsdateien in `assets/pet_art/kim/` (alle Animationen) |
 
-Erzeugt mit `python tools/make_pet.py [finn] [tiger] [rani]`.
+Erzeugt mit `python tools/make_pet.py [finn] [tiger] [rani] [kim]`.
 
 ## Aufbau eines Tier-Ordners
 
