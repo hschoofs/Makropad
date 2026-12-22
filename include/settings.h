@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 
 #include "buttons.h"
+#include "input.h"
 #include "mode.h"
 
 // Einstellungen: Werte, Anzeige-Texte, Aenderung und dauerhafte Speicherung (NVS).
@@ -44,6 +45,8 @@ struct Values {
   // --- Encoder-Knopf ---
   uint8_t buttons[MODE_COUNT][buttons::PRESS_COUNT];  // Aktion je Modus und Druckart (buttons::Action)
   uint8_t petSwapIndex;             // Tiere automatisch wechseln (Index in die Liste, 0 = aus)
+  // --- Externe Tasten (gleiche Belegung in allen Modi) ---
+  uint8_t keys[input::KEY_COUNT][buttons::PRESS_COUNT];
 };
 
 // Gespeicherte Werte laden (ohne sie anzuwenden)
@@ -72,6 +75,8 @@ uint16_t ledFlashMs();
 uint8_t ledAmbientShare();
 // Aktion des Encoder-Knopfs (buttons::Action)
 uint8_t buttonAction(Mode m, buttons::Press p);
+// Aktion einer externen Taste (0 = Taste 1)
+uint8_t keyAction(int key, buttons::Press p);
 // Makros wurden neu geordnet/geloescht: newIndex[alt] = neuer Index oder -1 (Belegung zieht mit)
 void remapMacros(JsonArrayConst newIndex);
 

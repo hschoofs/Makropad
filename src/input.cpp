@@ -13,12 +13,12 @@ InputEvent queue[QUEUE_SIZE];
 uint8_t qHead = 0;
 uint8_t qTail = 0;
 
-void push(InputEventType type, int8_t delta = 0) {
+void push(InputEventType type, int8_t delta = 0, uint8_t source = input::KNOB) {
   const uint8_t nextHead = (qHead + 1) % QUEUE_SIZE;
   if (nextHead == qTail) {
     return;  // voll: Ereignis verwerfen
   }
-  queue[qHead] = {type, delta};
+  queue[qHead] = {type, delta, source};
   qHead = nextHead;
 }
 
@@ -68,50 +68,70 @@ void updateEncoder() {
 }
 
 // ---------- Taster (Entprellung + Klick/Doppelklick/Langdruck) ----------
-bool rawLast = false;
-uint32_t rawChangedAt = 0;
-bool stable = false;  // entprellter Zustand, true = gedrueckt
-uint32_t pressedAt = 0;
-uint32_t releasedAt = 0;
-uint8_t clickCount = 0;
-bool longFired = false;
+// Encoder-Knopf und externe Tasten schalten gegen GND und werden gleich ausgewertet.
+struct Button {
+  uint8_t pin;
+  uint8_t source;  // input::KNOB oder input::KEY_1 + i
+  bool doubleClick = true;
+  bool rawLast = false;
+  uint32_t rawChangedAt = 0;
+  bool stable = false;  // entprellter Zustand, true = gedrueckt
+  uint32_t pressedAt = 0;
+  uint32_t releasedAt = 0;
+  uint8_t clickCount = 0;
+  bool longFired = false;
 
-void updateButton() {
-  const uint32_t now = millis();
-  const bool raw = input::buttonRawPressed();
+  Button(uint8_t pin, uint8_t source) : pin(pin), source(source) {}
 
-  if (raw != rawLast) {
-    rawLast = raw;
-    rawChangedAt = now;
+  bool raw() const { return digitalRead(pin) == LOW; }
+
+  void begin() {
+    pinMode(pin, INPUT_PULLUP);
+    rawLast = stable = raw();
   }
 
-  if (raw != stable && now - rawChangedAt >= config::BUTTON_DEBOUNCE_MS) {
-    stable = raw;
-    if (stable) {  // gedrueckt
-      pressedAt = now;
-      longFired = false;
-    } else if (!longFired) {  // losgelassen (nach kurzem Druck)
-      releasedAt = now;
-      if (++clickCount >= 2) {
-        push(InputEventType::DoubleClick);
-        clickCount = 0;
+  void update() {
+    const uint32_t now = millis();
+    const bool r = raw();
+
+    if (r != rawLast) {
+      rawLast = r;
+      rawChangedAt = now;
+    }
+
+    if (r != stable && now - rawChangedAt >= config::BUTTON_DEBOUNCE_MS) {
+      stable = r;
+      if (stable) {  // gedrueckt
+        pressedAt = now;
+        longFired = false;
+      } else if (!longFired) {  // losgelassen (nach kurzem Druck)
+        releasedAt = now;
+        if (!doubleClick) {
+          push(InputEventType::Click, 0, source);
+        } else if (++clickCount >= 2) {
+          push(InputEventType::DoubleClick, 0, source);
+          clickCount = 0;
+        }
       }
     }
-  }
 
-  // Langer Druck: sofort ausloesen, sobald die Zeit erreicht ist
-  if (stable && !longFired && now - pressedAt >= config::LONG_PRESS_MS) {
-    longFired = true;
-    clickCount = 0;
-    push(InputEventType::LongPress);
-  }
+    // Langer Druck: sofort ausloesen, sobald die Zeit erreicht ist
+    if (stable && !longFired && now - pressedAt >= config::LONG_PRESS_MS) {
+      longFired = true;
+      clickCount = 0;
+      push(InputEventType::LongPress, 0, source);
+    }
 
-  // Einfacher Klick: erst nach Ablauf der Doppelklick-Wartezeit
-  if (!stable && clickCount == 1 && now - releasedAt >= config::DOUBLE_CLICK_GAP_MS) {
-    clickCount = 0;
-    push(InputEventType::Click);
+    // Einfacher Klick: erst nach Ablauf der Doppelklick-Wartezeit
+    if (!stable && clickCount == 1 && now - releasedAt >= config::DOUBLE_CLICK_GAP_MS) {
+      clickCount = 0;
+      push(InputEventType::Click, 0, source);
+    }
   }
-}
+};
+
+Button knob(PIN_ENCODER_SW, input::KNOB);
+Button keys[input::KEY_COUNT] = {{PIN_KEY_1, input::KEY_1}, {PIN_KEY_2, input::KEY_1 + 1}};
 
 }  // namespace
 
@@ -120,18 +140,19 @@ namespace input {
 void begin() {
   pinMode(PIN_ENCODER_A, INPUT_PULLUP);
   pinMode(PIN_ENCODER_B, INPUT_PULLUP);
-  pinMode(PIN_ENCODER_SW, INPUT_PULLUP);
 
   isrLastAB = readAB();
   attachInterrupt(digitalPinToInterrupt(PIN_ENCODER_A), onEncoderChange, CHANGE);
   attachInterrupt(digitalPinToInterrupt(PIN_ENCODER_B), onEncoderChange, CHANGE);
 
-  rawLast = stable = buttonRawPressed();
+  knob.begin();
+  for (Button &k : keys) k.begin();
 }
 
 void update() {
   updateEncoder();
-  updateButton();
+  knob.update();
+  for (Button &k : keys) k.update();
 }
 
 bool next(InputEvent &ev) {
@@ -144,7 +165,17 @@ bool next(InputEvent &ev) {
 }
 
 bool buttonRawPressed() {
-  return digitalRead(PIN_ENCODER_SW) == LOW;  // Taster schaltet gegen GND
+  return knob.raw();
+}
+
+bool keyRawPressed(int key) {
+  return key >= 0 && key < KEY_COUNT && keys[key].raw();
+}
+
+void setKeyDoubleClick(int key, bool enabled) {
+  if (key < 0 || key >= KEY_COUNT || keys[key].doubleClick == enabled) return;
+  keys[key].doubleClick = enabled;
+  keys[key].clickCount = 0;
 }
 
 }  // namespace input

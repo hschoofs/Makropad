@@ -153,7 +153,7 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
   LEDs: `led_flash_ms` (Dauer des Aufleuchtens), `led_ambient` (Grundlicht 0–3), `led_idle` (Schoner: aus/gedimmt/atmen/kreisen),
   `saver_content` (`gifs` oder `cat`), `background` (Datei in `backgrounds/`, leer = keiner),
   `pet` (Ordner in `pets/`, leer = eingebauter Finn), `buttons` (Encoder-Knopf: je Modus `{click, double, long}` mit Aktion `none`, `mute`, `mic_mute`, `play_pause`,
-  `next`, `prev`, `zoom_reset` oder `macro:<Index>`);
+  `next`, `prev`, `zoom_reset` oder `macro:<Index>`), `keys` (externe Tasten ab 0.9.0: je Taste `{click, double, long}`, gleiche Aktionen);
   nur lesend: `*_options_*`, `background_options` (vorhandene Hintergründe), `led_palette` (am Gerät wählbare Farben),
   `button_actions` (feste Aktionen mit Namen), `pet_options` (`[{id, name}]`, zuerst Finn),
   `pet_mood` (Prozent), `pet_mood_text`, `pet_treats`, `pet_treat_max`
@@ -244,6 +244,11 @@ ROM-Download-Modus; der meldet sich als anderes USB-Gerät (anderer COM-Port).
   Ohne Löten frei: I2C-Stecker GPIO 38 (SDA) / 39 (SCL), UART-Stecker GPIO 43 (TX) / 44 (RX), je MX1.25 4-polig,
   mit Pegelwandler und Pull-ups (Taster gegen GND). Mehr als 4 Taster: Port-Expander am I2C-Stecker (z. B. MCP23017).
   Vorher Pin-Reihenfolge und Spannung (3,3 V / 5 V) am Stecker messen.
+  ✅ Firmware 0.9.0: zwei Tasten am I2C-Stecker (Taste 1 = SDA/GPIO 38, Taste 2 = SCL/GPIO 39, je gegen GND,
+  interne Pull-ups). Je Taste Klick, Doppelklick, Lang drücken mit denselben Aktionen wie der Encoder-Knopf, aber
+  eine Belegung für alle Modi (Standard: Taste 1 Klick = Play/Pause, Taste 2 Klick = Mikro stumm). Ohne
+  Doppelklick-Belegung kommt der Klick sofort. Wirkt auch im Menü und auf der Makro-Seite. Gerätemenü „Tasten“,
+  App-Karte „Bedienung“ → „Externe Tasten“, Einstellung `keys`.
 - ✅ LED-Ring einstellen (Gerätemenü + App): LED-Farbe (Modusfarbe oder feste Farbe), Dauer des Aufleuchtens,
   Grundlicht, Effekt im Bildschirmschoner (aus/gedimmt/atmen/kreisen); in der App zusätzlich eigene Farben für
   Modi, Stumm und Makros. Gerätemenü neu sortiert (Display, LEDs, Scrollrichtung, USB-Laufwerk zuletzt).

@@ -12,6 +12,11 @@
 #define PIN_ENCODER_B    42
 #define PIN_ENCODER_SW   41
 
+// Zwei externe Taster am I2C-Stecker (MX1.25, 4-polig), je zwischen Signal und GND.
+// Interne Pull-ups sind an; am Stecker sitzen zusaetzlich Pull-ups und ein Pegelwandler (siehe PLAN.md).
+#define PIN_KEY_1        38  // SDA
+#define PIN_KEY_2        39  // SCL
+
 // Display GC9A01, SPI (3-Draht, kein MISO)
 #define PIN_LCD_SCLK     10
 #define PIN_LCD_MOSI     11

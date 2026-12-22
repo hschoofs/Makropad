@@ -61,6 +61,8 @@ export interface DeviceSettings {
   // Encoder-Knopf: je Modus (Lautstärke, Scrollen, Zoom) die Aktion als Kennung, z. B. "mute" oder "macro:2"
   // (fehlt bei aelterer Firmware)
   buttons?: ButtonRow[];
+  // Externe Tasten am I2C-Stecker: je Taste eine Zeile, gilt in allen Modi (fehlt bei Firmware vor 0.9.0)
+  keys?: ButtonRow[];
   // Hintergrund: Datei in backgrounds/, "" = keiner (fehlt bei aelterer Firmware)
   background?: string;
   background_options?: string[];

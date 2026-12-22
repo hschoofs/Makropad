@@ -51,6 +51,11 @@ uint8_t defaultAction(Mode m, Press p) {
   return NONE;
 }
 
+uint8_t defaultKeyAction(int key, Press p) {
+  if (p != Press::Click) return NONE;
+  return key == 0 ? PLAY_PAUSE : MIC_MUTE;
+}
+
 bool valid(uint8_t action) {
   return action < FIXED_COUNT || isMacro(action);
 }

@@ -6,6 +6,7 @@
 #include "mode.h"
 
 // Belegung des Encoder-Knopfs: pro Modus je eine Aktion fuer Klick, Doppelklick und langes Druecken.
+// Die externen Tasten (input::KEY_COUNT) haben dieselben Druckarten, aber eine Belegung fuer alle Modi.
 // Hier stehen nur die Aktionen (Namen, Symbole, Kennungen); gespeichert wird die Belegung in settings,
 // ausgefuehrt in main.cpp.
 namespace buttons {
@@ -18,6 +19,8 @@ enum Action : uint8_t { NONE, MUTE, MIC_MUTE, PLAY_PAUSE, NEXT, PREV, ZOOM_RESET
 constexpr uint8_t MACRO_BASE = 100;
 
 uint8_t defaultAction(Mode m, Press p);
+// Standard der externen Tasten: Taste 1 Klick = Play/Pause, Taste 2 Klick = Mikro stumm, sonst nichts
+uint8_t defaultKeyAction(int key, Press p);
 // Bekannte Aktion (bei Makros nur der Bereich, nicht ob es das Makro gerade gibt)
 bool valid(uint8_t action);
 bool isMacro(uint8_t action);

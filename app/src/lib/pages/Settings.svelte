@@ -21,7 +21,7 @@
     try {
       const res = await device.request<{ settings: DeviceSettings }>("get_settings");
       settings = res.settings;
-      if (res.settings.buttons) {
+      if (res.settings.buttons || res.settings.keys) {
         const mac = await device.request<{ macros: Macro[] }>("get_macros");
         macroNames = mac.macros.map((m) => m.name);
       }
@@ -111,6 +111,13 @@
     const rows = settings.buttons.map((r) => ({ ...r }));
     rows[mode][press] = id;
     change("buttons", rows);
+  }
+
+  function setKey(key: number, press: keyof ButtonRow, id: string) {
+    if (!settings?.keys) return;
+    const rows = settings.keys.map((r) => ({ ...r }));
+    rows[key][press] = id;
+    change("keys", rows);
   }
 
   // Belegtes Makro, das es nicht mehr gibt
@@ -424,6 +431,18 @@
         </section>
       {/if}
 
+      {#snippet actionSelect(label: string, value: string, onpick: (id: string) => void)}
+        <select class="input select" aria-label={label} {value} onchange={(e) => onpick(e.currentTarget.value)}>
+          {#each settings?.button_actions ?? [] as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
+          {#if macroNames.length}
+            <optgroup label="Makros">
+              {#each macroNames as name, i (i)}<option value="macro:{i}">{name}</option>{/each}
+            </optgroup>
+          {/if}
+          {#if missingMacro(value)}<option {value}>Makro fehlt</option>{/if}
+        </select>
+      {/snippet}
+
       <section class="card">
         <div class="card-title">Bedienung</div>
         {#if settings.buttons && settings.button_actions}
@@ -445,20 +464,7 @@
                   {MODE_NAMES[m]}
                 </span>
                 {#each PRESSES as p (p.key)}
-                  <select
-                    class="input select"
-                    aria-label="{MODE_NAMES[m]}: {p.name}"
-                    value={row[p.key]}
-                    onchange={(e) => setButton(m, p.key, e.currentTarget.value)}
-                  >
-                    {#each settings.button_actions as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
-                    {#if macroNames.length}
-                      <optgroup label="Makros">
-                        {#each macroNames as name, i (i)}<option value="macro:{i}">{name}</option>{/each}
-                      </optgroup>
-                    {/if}
-                    {#if missingMacro(row[p.key])}<option value={row[p.key]}>Makro fehlt</option>{/if}
-                  </select>
+                  {@render actionSelect(`${MODE_NAMES[m]}: ${p.name}`, row[p.key], (id) => setButton(m, p.key, id))}
                 {/each}
               {/each}
             </div>
@@ -466,6 +472,28 @@
               „Mikro stumm“ sendet Win+Alt+K: Windows 11 schaltet damit das Mikrofon in Anrufen stumm (Teams &amp; Co.).
               Für andere Programme ein Makro mit deren Tastenkürzel anlegen und hier auswählen.
             </span>
+          </div>
+        {/if}
+        {#if settings.keys && settings.button_actions}
+          <div class="row wrap">
+            <div class="row-icon"><Icon name="keyboard" size={16} /></div>
+            <div class="row-text">
+              <span class="row-name">Externe Tasten</span>
+              <span class="hint">
+                Zwei Taster am I2C-Stecker (Taste 1 an SDA, Taste 2 an SCL, jeweils gegen GND). Gilt in allen Modi.
+                Ist kein Doppelklick belegt, reagiert die Taste ohne Wartezeit. Am Gerät unter Einstellungen → Tasten.
+              </span>
+            </div>
+            <div class="button-grid">
+              <span></span>
+              {#each PRESSES as p (p.key)}<span class="hint col-head">{p.name}</span>{/each}
+              {#each settings.keys as row, k (k)}
+                <span class="mode-name">Taste {k + 1}</span>
+                {#each PRESSES as p (p.key)}
+                  {@render actionSelect(`Taste ${k + 1}: ${p.name}`, row[p.key], (id) => setKey(k, p.key, id))}
+                {/each}
+              {/each}
+            </div>
           </div>
         {/if}
         <div class="row">

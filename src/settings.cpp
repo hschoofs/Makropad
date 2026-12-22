@@ -35,6 +35,12 @@ enum Item {
   BTN_CLICK,
   BTN_DOUBLE,
   BTN_LONG,
+  KEY1_CLICK,  // externe Tasten: je Taste Klick, Doppelklick, Lang (Reihenfolge wie buttons::Press)
+  KEY1_DOUBLE,
+  KEY1_LONG,
+  KEY2_CLICK,
+  KEY2_DOUBLE,
+  KEY2_LONG,
   USB_DRIVE,
   DEVICE_INFO,
   ITEM_COUNT
@@ -52,6 +58,7 @@ const Item DISPLAY_ITEMS[] = {BRIGHTNESS, SLEEP, SLEEP_DIM};
 const Item MODE_ITEMS[] = {SAVER_MOTIF, PET, PET_SWAP, PET_STATUS, BACKGROUND, SCREENSAVER};
 const Item LED_ITEMS[] = {LEDS, LED_COLOR, LED_DURATION, LED_AMBIENT, LED_IDLE};
 const Item INPUT_ITEMS[] = {BTN_CLICK, BTN_DOUBLE, BTN_LONG, SCROLL_DIRECTION};
+const Item KEY_ITEMS[] = {KEY1_CLICK, KEY1_DOUBLE, KEY1_LONG, KEY2_CLICK, KEY2_DOUBLE, KEY2_LONG};
 const Item SYSTEM_ITEMS[] = {USB_DRIVE, DEVICE_INFO};
 #define GROUP(name, symbol, icon, items) {name, symbol, icon, items, sizeof(items) / sizeof(items[0])}
 const Group GROUPS[] = {
@@ -59,6 +66,7 @@ const Group GROUPS[] = {
     GROUP("Modus", LV_SYMBOL_HOME, "home_cat", MODE_ITEMS),
     GROUP("LEDs", LV_SYMBOL_CHARGE, "bulb", LED_ITEMS),
     GROUP("Bedienung", LV_SYMBOL_LOOP, "knob", INPUT_ITEMS),
+    GROUP("Tasten", LV_SYMBOL_KEYBOARD, "keyboard", KEY_ITEMS),
     GROUP("System", LV_SYMBOL_SETTINGS, "gear", SYSTEM_ITEMS),
 };
 #undef GROUP
@@ -126,6 +134,7 @@ settings::Values values = {
     "",  // eingebauter Finn
     {},  // Knopf-Belegung: Standard in begin()
     0,   // Tiere nicht automatisch wechseln
+    {},  // Tasten-Belegung: Standard in begin()
 };
 Mode menuMode = Mode::Volume;
 bool unsaved = false;
@@ -178,14 +187,42 @@ int colorChoice() {
   return -1;
 }
 
-bool isButton(Item item) {
-  return item == BTN_CLICK || item == BTN_DOUBLE || item == BTN_LONG;
+bool isKey(int item) {
+  return item >= KEY1_CLICK && item <= KEY2_LONG;
 }
 
-// Belegung, die ein Menue-Eintrag zeigt (Modus, aus dem das Menue geoeffnet wurde)
+// Knopf- oder Tasten-Belegung (beides: Aktion waehlen)
+bool isButton(Item item) {
+  return item == BTN_CLICK || item == BTN_DOUBLE || item == BTN_LONG || isKey(item);
+}
+
+// Externe Taste eines Menue-Eintrags (0 = Taste 1)
+int keyOf(int item) {
+  return (item - KEY1_CLICK) / buttons::PRESS_COUNT;
+}
+
+// Belegung, die ein Menue-Eintrag zeigt (Knopf: Modus, aus dem das Menue geoeffnet wurde)
 uint8_t &buttonSlot(int item) {
+  if (isKey(item)) {
+    const int i = item - KEY1_CLICK;
+    return values.keys[i / buttons::PRESS_COUNT][i % buttons::PRESS_COUNT];
+  }
   const int press = item == BTN_CLICK ? 0 : (item == BTN_DOUBLE ? 1 : 2);
   return values.buttons[static_cast<int>(menuMode)][press];
+}
+
+// Belegung als JSON: {click, double, long} mit Kennungen ("mute", "macro:2" ...)
+const char *const PRESS_KEYS[buttons::PRESS_COUNT] = {"click", "double", "long"};
+
+void pressesToJson(JsonObject o, const uint8_t (&row)[buttons::PRESS_COUNT]) {
+  for (int p = 0; p < buttons::PRESS_COUNT; ++p) o[PRESS_KEYS[p]] = buttons::id(row[p]);
+}
+
+void pressesFromJson(JsonVariantConst in, uint8_t (&row)[buttons::PRESS_COUNT]) {
+  for (int p = 0; p < buttons::PRESS_COUNT; ++p) {
+    uint8_t action;
+    if (buttons::parse(in[PRESS_KEYS[p]] | (const char *)nullptr, action)) row[p] = action;
+  }
 }
 
 bool cat() {
@@ -324,6 +361,17 @@ void begin() {
       if (buttons::valid(stored[i])) values.buttons[i / buttons::PRESS_COUNT][i % buttons::PRESS_COUNT] = stored[i];
     }
   }
+  for (int k = 0; k < input::KEY_COUNT; ++k) {
+    for (int p = 0; p < buttons::PRESS_COUNT; ++p) {
+      values.keys[k][p] = buttons::defaultKeyAction(k, static_cast<buttons::Press>(p));
+    }
+  }
+  uint8_t storedKeys[input::KEY_COUNT * buttons::PRESS_COUNT];
+  if (prefs.getBytes("keys", storedKeys, sizeof(storedKeys)) == sizeof(storedKeys)) {
+    for (int i = 0; i < (int)sizeof(storedKeys); ++i) {
+      if (buttons::valid(storedKeys[i])) values.keys[i / buttons::PRESS_COUNT][i % buttons::PRESS_COUNT] = storedKeys[i];
+    }
+  }
   if (values.background[0] && !background::validName(values.background)) values.background[0] = '\0';
   prefs.getString("pet", values.pet, sizeof(values.pet));
   if (values.pet[0] && !pets::validFolder(values.pet)) values.pet[0] = '\0';
@@ -392,19 +440,28 @@ uint8_t buttonAction(Mode m, buttons::Press p) {
   return values.buttons[static_cast<int>(m)][static_cast<int>(p)];
 }
 
+uint8_t keyAction(int key, buttons::Press p) {
+  if (key < 0 || key >= input::KEY_COUNT) return buttons::NONE;
+  return values.keys[key][static_cast<int>(p)];
+}
+
 void remapMacros(JsonArrayConst newIndex) {
   bool changed = false;
-  for (auto &row : values.buttons) {
-    for (uint8_t &action : row) {
-      const int old = buttons::macroIndex(action);
-      if (old < 0 || old >= (int)newIndex.size()) continue;
-      const int target = newIndex[old] | -1;
-      const uint8_t next = target >= 0 && target < config::MACRO_MAX ? buttons::MACRO_BASE + target : buttons::NONE;
-      if (next != action) {
-        action = next;
-        changed = true;
-      }
+  auto remap = [&](uint8_t &action) {
+    const int old = buttons::macroIndex(action);
+    if (old < 0 || old >= (int)newIndex.size()) return;
+    const int target = newIndex[old] | -1;
+    const uint8_t next = target >= 0 && target < config::MACRO_MAX ? buttons::MACRO_BASE + target : buttons::NONE;
+    if (next != action) {
+      action = next;
+      changed = true;
     }
+  };
+  for (auto &row : values.buttons) {
+    for (uint8_t &action : row) remap(action);
+  }
+  for (auto &row : values.keys) {
+    for (uint8_t &action : row) remap(action);
   }
   if (changed) {
     unsaved = true;
@@ -437,9 +494,15 @@ const char *name(int item) {
     case LED_AMBIENT: return "Grundlicht";
     case LED_IDLE: return "Im Standby";
     case SCROLL_DIRECTION: return "Scrollrichtung";
-    case BTN_CLICK: return "Klick";
-    case BTN_DOUBLE: return "Doppelklick";
-    case BTN_LONG: return "Lang drücken";
+    case BTN_CLICK:
+    case KEY1_CLICK:
+    case KEY2_CLICK: return "Klick";
+    case BTN_DOUBLE:
+    case KEY1_DOUBLE:
+    case KEY2_DOUBLE: return "Doppelklick";
+    case BTN_LONG:
+    case KEY1_LONG:
+    case KEY2_LONG: return "Lang drücken";
     case USB_DRIVE: return "USB-Laufwerk";
     case DEVICE_INFO: return "Geräteinfo";
   }
@@ -465,7 +528,13 @@ const char *symbol(int item) {
     case SCROLL_DIRECTION: return LV_SYMBOL_UP LV_SYMBOL_DOWN;
     case BTN_CLICK:
     case BTN_DOUBLE:
-    case BTN_LONG: return buttons::symbol(buttonSlot(item));
+    case BTN_LONG:
+    case KEY1_CLICK:
+    case KEY1_DOUBLE:
+    case KEY1_LONG:
+    case KEY2_CLICK:
+    case KEY2_DOUBLE:
+    case KEY2_LONG: return buttons::symbol(buttonSlot(item));
     case USB_DRIVE: return LV_SYMBOL_USB;
     case DEVICE_INFO: return LV_SYMBOL_LIST;
   }
@@ -495,7 +564,13 @@ const char *icon(int item) {
     case SCROLL_DIRECTION: return "updown";
     case BTN_CLICK:
     case BTN_DOUBLE:
-    case BTN_LONG: return buttons::icon(buttonSlot(item));  // Symbol der gewaehlten Aktion
+    case BTN_LONG:
+    case KEY1_CLICK:
+    case KEY1_DOUBLE:
+    case KEY1_LONG:
+    case KEY2_CLICK:
+    case KEY2_DOUBLE:
+    case KEY2_LONG: return buttons::icon(buttonSlot(item));  // Symbol der gewaehlten Aktion
     case USB_DRIVE: return "usb";
     case DEVICE_INFO: return "info";
   }
@@ -543,7 +618,13 @@ String valueText(int item) {
     case SCROLL_DIRECTION: return values.scrollReverse ? "Umgekehrt" : "Normal";
     case BTN_CLICK:
     case BTN_DOUBLE:
-    case BTN_LONG: return buttons::name(buttonSlot(item));
+    case BTN_LONG:
+    case KEY1_CLICK:
+    case KEY1_DOUBLE:
+    case KEY1_LONG:
+    case KEY2_CLICK:
+    case KEY2_DOUBLE:
+    case KEY2_LONG: return buttons::name(buttonSlot(item));
     case USB_DRIVE:
       if (applink::appConnected()) return "Gesperrt";
       return storage::driveEnabled() ? "An" : "Aus";
@@ -563,7 +644,13 @@ bool isOn(int item) {
     case LED_IDLE: return values.ledIdle != LedIdle::Off;
     case BTN_CLICK:
     case BTN_DOUBLE:
-    case BTN_LONG: return buttonSlot(item) != buttons::NONE;
+    case BTN_LONG:
+    case KEY1_CLICK:
+    case KEY1_DOUBLE:
+    case KEY1_LONG:
+    case KEY2_CLICK:
+    case KEY2_DOUBLE:
+    case KEY2_LONG: return buttonSlot(item) != buttons::NONE;
     case USB_DRIVE: return storage::driveEnabled();
   }
   return true;
@@ -581,7 +668,13 @@ int valuePercent(int item) {
     case LED_AMBIENT: return values.ambientIndex * 100 / (LED_AMBIENT_COUNT - 1);
     case BTN_CLICK:
     case BTN_DOUBLE:
-    case BTN_LONG: {
+    case BTN_LONG:
+    case KEY1_CLICK:
+    case KEY1_DOUBLE:
+    case KEY1_LONG:
+    case KEY2_CLICK:
+    case KEY2_DOUBLE:
+    case KEY2_LONG: {
       const int n = buttons::optionCount();
       return max(buttons::optionIndex(buttonSlot(item)), 0) * 100 / max(n - 1, 1);
     }
@@ -646,8 +739,14 @@ String detailText(int item) {
       return values.scrollReverse ? "Rechts drehen = hoch" : "Rechts drehen = runter";
     case BTN_CLICK:
     case BTN_DOUBLE:
-    case BTN_LONG: {
-      String text = String("im Modus ") + modeInfo(menuMode).name;
+    case BTN_LONG:
+    case KEY1_CLICK:
+    case KEY1_DOUBLE:
+    case KEY1_LONG:
+    case KEY2_CLICK:
+    case KEY2_DOUBLE:
+    case KEY2_LONG: {
+      String text = isKey(item) ? String("Taste ") + (keyOf(item) + 1) : String("im Modus ") + modeInfo(menuMode).name;
       if (buttonSlot(item) == buttons::MIC_MUTE) text += " (Win+Alt+K)";
       return text;
     }
@@ -743,7 +842,13 @@ void adjust(int item, int delta) {
       break;
     case BTN_CLICK:
     case BTN_DOUBLE:
-    case BTN_LONG: {
+    case BTN_LONG:
+    case KEY1_CLICK:
+    case KEY1_DOUBLE:
+    case KEY1_LONG:
+    case KEY2_CLICK:
+    case KEY2_DOUBLE:
+    case KEY2_LONG: {
       // Feste Aktionen, dann die Makros; ein geloeschtes Makro wird beim Drehen ersetzt
       uint8_t &slot = buttonSlot(item);
       const int current = buttons::optionIndex(slot);
@@ -800,6 +905,7 @@ void save() {
   prefs.putString("pet", values.pet);
   prefs.putUChar("petswap", values.petSwapIndex);
   prefs.putBytes("buttons", values.buttons, sizeof(values.buttons));
+  prefs.putBytes("keys", values.keys, sizeof(values.keys));
   prefs.end();
   unsaved = false;
 }
@@ -838,12 +944,10 @@ void toJson(JsonObject out) {
   pets::listJson(out["pet_options"].to<JsonArray>());
   // Knopf: je Modus {click, double, long} als Kennung ("mute", "macro:2" ...)
   JsonArray buttonsOut = out["buttons"].to<JsonArray>();
-  for (int m = 0; m < MODE_COUNT; ++m) {
-    JsonObject o = buttonsOut.add<JsonObject>();
-    o["click"] = buttons::id(values.buttons[m][0]);
-    o["double"] = buttons::id(values.buttons[m][1]);
-    o["long"] = buttons::id(values.buttons[m][2]);
-  }
+  for (int m = 0; m < MODE_COUNT; ++m) pressesToJson(buttonsOut.add<JsonObject>(), values.buttons[m]);
+  // Externe Tasten: je Taste {click, double, long}, in allen Modi gleich
+  JsonArray keysOut = out["keys"].to<JsonArray>();
+  for (int k = 0; k < input::KEY_COUNT; ++k) pressesToJson(keysOut.add<JsonObject>(), values.keys[k]);
   buttons::actionsJson(out["button_actions"].to<JsonArray>());
 }
 
@@ -894,13 +998,11 @@ void fromJson(JsonObjectConst in) {
   }
   if (in["buttons"].is<JsonArrayConst>()) {
     JsonArrayConst rows = in["buttons"].as<JsonArrayConst>();
-    static const char *const KEYS[buttons::PRESS_COUNT] = {"click", "double", "long"};
-    for (int m = 0; m < MODE_COUNT && m < (int)rows.size(); ++m) {
-      for (int p = 0; p < buttons::PRESS_COUNT; ++p) {
-        uint8_t action;
-        if (buttons::parse(rows[m][KEYS[p]] | (const char *)nullptr, action)) values.buttons[m][p] = action;
-      }
-    }
+    for (int m = 0; m < MODE_COUNT && m < (int)rows.size(); ++m) pressesFromJson(rows[m], values.buttons[m]);
+  }
+  if (in["keys"].is<JsonArrayConst>()) {
+    JsonArrayConst rows = in["keys"].as<JsonArrayConst>();
+    for (int k = 0; k < input::KEY_COUNT && k < (int)rows.size(); ++k) pressesFromJson(rows[k], values.keys[k]);
   }
   leds::refresh();
   unsaved = true;

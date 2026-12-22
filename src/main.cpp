@@ -55,6 +55,9 @@ static void printSystemInfo() {
   }
   out::printf("GIFs:     %d\n", gifs::count());
   out::printf("Taster:   %s\n", input::buttonRawPressed() ? "gedrueckt" : "offen");
+  for (int k = 0; k < input::KEY_COUNT; ++k) {
+    out::printf("Taste %d:  %s\n", k + 1, input::keyRawPressed(k) ? "gedrueckt" : "offen");
+  }
   out::printf("Touch:    %s\n", touchOk ? "OK" : "FEHLER (Controller antwortet nicht)");
   out::printf("Modus:    %s\n", modeInfo(mode).name);
   out::printf("Makros:   %d\n", macros::count());
@@ -97,7 +100,7 @@ static void runMacro(int index) {
   out::printf("[%7lu] Makro: %s\n", millis(), macros::get(index).name.c_str());
 }
 
-// Aktion des Encoder-Knopfs (Belegung je Modus, siehe buttons.h)
+// Aktion des Encoder-Knopfs (Belegung je Modus) oder einer externen Taste, siehe buttons.h
 static void runAction(uint8_t action) {
   const unsigned long t = millis();
   switch (action) {
@@ -200,7 +203,23 @@ static void handleRotate(int8_t delta) {
   }
 }
 
+// Druckart eines Tasten-Ereignisses (Rotate kommt hier nicht an)
+static buttons::Press pressOf(InputEventType type) {
+  return type == InputEventType::DoubleClick ? buttons::Press::Double
+                                             : (type == InputEventType::LongPress ? buttons::Press::Long
+                                                                                  : buttons::Press::Click);
+}
+
 static void handleEvent(const InputEvent &ev) {
+  // Externe Tasten: ueberall ihre Aktion (gleiche Belegung in allen Modi), auch im Menue und auf der Makro-Seite
+  if (ev.type != InputEventType::Rotate && ev.source != input::KNOB) {
+    const int key = ev.source - input::KEY_1;
+    if (ui::settingsOpen() || ui::macrosOpen()) ui::keepAlive();
+    out::printf("[%7lu] Taste %d\n", millis(), key + 1);
+    runAction(settings::keyAction(key, pressOf(ev.type)));
+    return;
+  }
+
   // Einstellungsseite: Drehen waehlt bzw. aendert, Klick schaltet bzw. bearbeitet.
   // Doppelklick/Langdruck funktionieren weiterhin (Belegung des Modus).
   if (ui::settingsOpen()) {
@@ -357,6 +376,10 @@ void loop() {
     printSystemInfo();
   }
 
+  // Ohne Doppelklick-Belegung kommt der Klick einer Taste sofort (keine Wartezeit)
+  for (int k = 0; k < input::KEY_COUNT; ++k) {
+    input::setKeyDoubleClick(k, settings::keyAction(k, buttons::Press::Double) != buttons::NONE);
+  }
   input::update();
 
   InputEvent ev;
