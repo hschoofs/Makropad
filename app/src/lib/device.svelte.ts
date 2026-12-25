@@ -171,6 +171,9 @@ class DeviceStore {
   #nextLogId = 1;
   #started = false;
   #backend: SerialBackend | null = null;
+  /** Web-App: Port muss einmal per Klick freigegeben werden. $state, weil die Port-Schicht erst nach dem
+   *  ersten Zeichnen geladen ist (sonst erschien "Makropad auswaehlen" erst bei der naechsten Statusaenderung). */
+  canChoosePort = $state(false);
   #link: SerialLink | null = null;
   #pending = new Map<number, PendingRequest>();
   #nextId = 1;
@@ -182,11 +185,6 @@ class DeviceStore {
     return this.status.state === "connected";
   }
 
-  /** Web-App: Port muss einmal per Klick freigegeben werden */
-  get canChoosePort() {
-    return !!this.#backend?.choosePort;
-  }
-
   get kind() {
     return this.#backend?.kind ?? null;
   }
@@ -195,6 +193,7 @@ class DeviceStore {
     if (this.#started) return;
     this.#started = true;
     this.#backend = await loadBackend();
+    this.canChoosePort = !!this.#backend?.choosePort;
     if (!this.#backend) {
       this.#setStatus("unsupported");
       return;
