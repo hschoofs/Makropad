@@ -15,6 +15,21 @@ USBHIDKeyboard keyboard;
 // HID-Usage-IDs (Keyboard/Keypad Page)
 constexpr uint8_t HID_KEYPAD_MINUS = 0x56;
 constexpr uint8_t HID_KEYPAD_PLUS = 0x57;
+constexpr uint8_t HID_0 = 0x27;
+constexpr uint8_t HID_K = 0x0E;
+constexpr uint8_t HID_M = 0x10;
+// Modifier-Bits wie im HID-Bericht
+constexpr uint8_t MOD_CTRL = 0x01;
+constexpr uint8_t MOD_SHIFT = 0x02;
+constexpr uint8_t MOD_ALT = 0x04;
+constexpr uint8_t MOD_GUI = 0x08;  // Win bzw. Cmd
+
+hid::Host currentHost = hid::Host::Windows;
+
+// Strg unter Windows, Cmd auf dem Mac
+uint8_t shortcutMod() {
+  return currentHost == hid::Host::Mac ? MOD_GUI : MOD_CTRL;
+}
 
 void tap(uint16_t usage) {
   consumer.press(usage);
@@ -32,6 +47,14 @@ void wheel(int notches) {
 }  // namespace
 
 namespace hid {
+
+void setHost(Host h) {
+  currentHost = h;
+}
+
+Host host() {
+  return currentHost;
+}
 
 void begin() {
   consumer.begin();
@@ -74,20 +97,35 @@ void scroll(int steps) {
 }
 
 void zoom(int steps) {
-  // Strg + Ziffernblock-Plus/-Minus (Strg + Mausrad kam unter Windows nur als Scrollen an).
+  // Strg (Mac: Cmd) + Ziffernblock-Plus/-Minus (Strg + Mausrad kam unter Windows nur als Scrollen an).
   // Raw-HID-Codes sind unabhaengig vom Tastaturlayout.
   const uint8_t key = steps > 0 ? HID_KEYPAD_PLUS : HID_KEYPAD_MINUS;
   for (int i = abs(steps); i > 0; --i) {
-    keyboard.press(KEY_LEFT_CTRL);
-    keyboard.pressRaw(key);
-    keyboard.releaseAll();
+    combo(shortcutMod(), key);
   }
 }
 
 void zoomReset() {
-  keyboard.press(KEY_LEFT_CTRL);
-  keyboard.press('0');
-  keyboard.releaseAll();
+  combo(shortcutMod(), HID_0);
+}
+
+void micMute() {
+  if (currentHost == Host::Mac) {
+    combo(MOD_GUI | MOD_SHIFT, HID_M);
+  } else {
+    combo(MOD_GUI | MOD_ALT, HID_K);
+  }
+}
+
+const char *micMuteText() {
+  return currentHost == Host::Mac ? "Cmd+Umschalt+M" : "Win+Alt+K";
+}
+
+uint8_t swapCtrlCmd(uint8_t modifiers) {
+  // Bit 0 <-> 3 (links), Bit 4 <-> 7 (rechts)
+  const uint8_t ctrl = modifiers & 0x11;
+  const uint8_t gui = modifiers & 0x88;
+  return (modifiers & ~0x99) | (ctrl << 3) | (gui >> 3);
 }
 
 void combo(uint8_t modifiers, uint8_t key) {

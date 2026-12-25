@@ -113,8 +113,16 @@ export function modifierBit(code: string): number {
   return MOD_CODES[code] ?? 0;
 }
 
-export function modifierNames(mods: number): string[] {
+/** Namen der Modifier; mac: Mac-Namen in Apples Reihenfolge (Win-Bit = Cmd, Alt-Bit = Option) */
+export function modifierNames(mods: number, mac = false): string[] {
   const names: string[] = [];
+  if (mac) {
+    if (mods & (MOD_CTRL | MOD_RIGHT_CTRL)) names.push("Ctrl");
+    if (mods & (MOD_ALT | MOD_RIGHT_ALT)) names.push("Option");
+    if (mods & (MOD_SHIFT | MOD_RIGHT_SHIFT)) names.push("Umschalt");
+    if (mods & (MOD_WIN | MOD_RIGHT_WIN)) names.push("Cmd");
+    return names;
+  }
   if (mods & (MOD_CTRL | MOD_RIGHT_CTRL)) names.push("Strg");
   if (mods & (MOD_SHIFT | MOD_RIGHT_SHIFT)) names.push("Umschalt");
   if (mods & MOD_ALT) names.push("Alt");
@@ -124,8 +132,28 @@ export function modifierNames(mods: number): string[] {
 }
 
 /** Tastenkombination als Liste von Tastennamen, z. B. ["Win", "Umschalt", "S"] */
-export function comboParts(mods: number, key: number): string[] {
-  const parts = modifierNames(mods);
+export function comboParts(mods: number, key: number, mac = false): string[] {
+  const parts = modifierNames(mods, mac);
   if (key) parts.push(keyLabel(key));
   return parts;
+}
+
+/** Strg und Win/Cmd tauschen (links und rechts): so macht das Geraet aus einem Windows- ein Mac-Kuerzel */
+export function swapCtrlCmd(mods: number): number {
+  const ctrl = mods & (MOD_CTRL | MOD_RIGHT_CTRL);
+  const gui = mods & (MOD_WIN | MOD_RIGHT_WIN);
+  return (mods & ~0x99) | (ctrl << 3) | (gui >> 3);
+}
+
+/** Kuerzel, das auf dem Mac gesendet wird: eigenes Mac-Kuerzel oder (beides 0) das getauschte Windows-Kuerzel */
+export function macCombo(m: { mods: number; key: number; mac_mods?: number; mac_key?: number }) {
+  if (m.mac_mods || m.mac_key) return { mods: m.mac_mods ?? 0, key: m.mac_key ?? 0 };
+  return { mods: swapCtrlCmd(m.mods), key: m.key };
+}
+
+/** true, wenn die App gerade auf einem Mac laeuft */
+export function runningOnMac(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const data = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData;
+  return /mac/i.test(data?.platform || navigator.platform || navigator.userAgent);
 }

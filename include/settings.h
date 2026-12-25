@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 
 #include "buttons.h"
+#include "hid.h"
 #include "input.h"
 #include "mode.h"
 
@@ -47,6 +48,8 @@ struct Values {
   uint8_t petSwapIndex;             // Tiere automatisch wechseln (Index in die Liste, 0 = aus)
   // --- Externe Tasten (gleiche Belegung in allen Modi) ---
   uint8_t keys[input::KEY_COUNT][buttons::PRESS_COUNT];
+  // --- System am PC: Mac-Kuerzel fuer Makros, Zoom und Mikro ---
+  hid::Host host;
 };
 
 // Gespeicherte Werte laden (ohne sie anzuwenden)

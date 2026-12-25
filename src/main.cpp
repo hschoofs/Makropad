@@ -114,8 +114,8 @@ static void runAction(uint8_t action) {
       out::printf("[%7lu] Stumm umschalten\n", t);
       break;
     case buttons::MIC_MUTE:
-      // Windows 11: Stummschalten in Anrufen (Teams & Co.); fuer andere Programme ein Makro belegen
-      hid::combo(macros::WIN | macros::ALT, 0x0E /* K */);
+      // Windows 11: Stummschalten in Anrufen (Teams & Co.), Mac: Teams; fuer andere Programme ein Makro belegen
+      hid::micMute();
       ui::onMicMute();
       leds::onMute();
       out::printf("[%7lu] Mikrofon umschalten\n", t);

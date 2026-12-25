@@ -13,20 +13,31 @@
     modifierBit,
   } from "$lib/hid";
 
-  let { mods = $bindable(), key = $bindable() }: { mods: number; key: number } = $props();
+  // mac: Tasten mit Mac-Namen zeigen (Win-Bit = Cmd, Alt-Bit = Option)
+  let { mods = $bindable(), key = $bindable(), mac = false }: { mods: number; key: number; mac?: boolean } =
+    $props();
 
   let recording = $state(false);
   let liveMods = $state(0); // waehrend der Aufnahme gedrueckte Modifier
   let unknownKey = $state("");
 
-  const parts = $derived(recording ? comboParts(liveMods, 0) : comboParts(mods, key));
+  const parts = $derived(recording ? comboParts(liveMods, 0, mac) : comboParts(mods, key, mac));
 
-  const MOD_BUTTONS = [
-    { bit: MOD_CTRL, label: "Strg" },
-    { bit: MOD_SHIFT, label: "Umschalt" },
-    { bit: MOD_ALT, label: "Alt" },
-    { bit: MOD_WIN, label: "Win" },
-  ];
+  const MOD_BUTTONS = $derived(
+    mac
+      ? [
+          { bit: MOD_CTRL, label: "Ctrl" },
+          { bit: MOD_ALT, label: "Option" },
+          { bit: MOD_SHIFT, label: "Umschalt" },
+          { bit: MOD_WIN, label: "Cmd" },
+        ]
+      : [
+          { bit: MOD_CTRL, label: "Strg" },
+          { bit: MOD_SHIFT, label: "Umschalt" },
+          { bit: MOD_ALT, label: "Alt" },
+          { bit: MOD_WIN, label: "Win" },
+        ],
+  );
 
   function onKeyDown(e: KeyboardEvent) {
     e.preventDefault();
@@ -118,7 +129,12 @@
     </select>
   </div>
   <p class="hint">
-    Windows fängt manche Kombinationen selbst ab (z. B. Win + L). Diese stellst du unten von Hand zusammen.
+    {#if mac}
+      Beim Aufnehmen wird die Windows- bzw. Befehlstaste zu Cmd. Kombinationen, die das System selbst abfängt
+      (z. B. Ctrl + Cmd + Q), stellst du unten von Hand zusammen.
+    {:else}
+      Windows fängt manche Kombinationen selbst ab (z. B. Win + L). Diese stellst du unten von Hand zusammen.
+    {/if}
   </p>
 </div>
 

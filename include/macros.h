@@ -19,13 +19,16 @@ struct Macro {
   const char *symbol;   // passendes LVGL-Symbol
   uint8_t modifiers;    // Kombination aus CTRL/SHIFT/ALT/WIN (+ rechte Modifier in Bit 4..7)
   uint8_t key;          // HID-Usage-ID (Keyboard Page), unabhaengig vom Tastaturlayout
+  // Kuerzel fuer macOS (WIN = Cmd, ALT = Option); beides 0 = Windows-Kuerzel mit Strg <-> Cmd getauscht
+  uint8_t macModifiers;
+  uint8_t macKey;
 };
 
 // Standard-Makros setzen (vor dem Laden der Konfigurationsdatei)
 void begin();
 int count();
 const Macro &get(int index);
-// Sendet die Tastenkombination an den PC
+// Sendet die Tastenkombination an den PC (Windows- oder Mac-Kuerzel, je nach hid::host())
 void run(int index);
 
 // ---------- Austausch mit Konfigurationsdatei / App ----------

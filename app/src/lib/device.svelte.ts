@@ -47,6 +47,8 @@ export interface DeviceSettings {
   sleep_options_s: number[];
   sleep_dim?: boolean; // Ruhezustand: Display nur dimmen (fehlt bei aelterer Firmware)
   scroll_reverse: boolean;
+  // System am PC: "mac" = Mac-Kuerzel fuer Makros, Zoom und Mikro (fehlt bei Firmware vor 0.10.0)
+  host_os?: "windows" | "mac";
   // Farben als Zahl 0xRRGGBB
   mode_colors: number[]; // Lautstärke, Scrollen, Zoom
   led_fixed: boolean; // LEDs immer in led_color statt in der Modusfarbe
@@ -89,8 +91,12 @@ export interface ButtonRow {
 export interface Macro {
   name: string;
   symbol: string;
-  mods: number;
+  mods: number; // Windows-Kuerzel
   key: number;
+  // Mac-Kuerzel (Win-Bit = Cmd, Alt-Bit = Option); beides 0 = Windows-Kuerzel mit Strg <-> Cmd getauscht.
+  // Fehlt bei Firmware vor 0.10.0.
+  mac_mods?: number;
+  mac_key?: number;
 }
 
 /** Fehlercodes des Geraets bzw. der Verbindung in verstaendlichem Deutsch */

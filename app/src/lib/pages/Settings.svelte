@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "$lib/components/Icon.svelte";
   import { device, errorText, type ButtonRow, type DeviceSettings, type Macro } from "$lib/device.svelte";
+  import { runningOnMac } from "$lib/hid";
   import { toasts } from "$lib/toast.svelte";
 
   let settings = $state<DeviceSettings | null>(null);
@@ -98,6 +99,10 @@
 
   // Name des gewaehlten Tiers fuer die Hinweise
   const petName = $derived(settings?.pet_options?.find((o) => o.id === settings?.pet)?.name ?? "Finn");
+
+  // ---------- System ----------
+  const appOs = runningOnMac() ? "mac" : "windows";
+  const OS_NAMES = { windows: "Windows", mac: "macOS" } as const;
 
   // ---------- Encoder-Knopf ----------
   const PRESSES: { key: keyof ButtonRow; name: string }[] = [
@@ -445,6 +450,29 @@
 
       <section class="card">
         <div class="card-title">Bedienung</div>
+        {#if settings.host_os}
+          <div class="row">
+            <div class="row-icon"><Icon name="keyboard" size={16} /></div>
+            <div class="row-text">
+              <span class="row-name">System</span>
+              <span class="hint">
+                {settings.host_os === "mac"
+                  ? "Makros senden ihr Mac-Kürzel, Zoom mit Cmd, „Mikro stumm“ = Cmd+Umschalt+M (Teams)"
+                  : "Makros senden ihr Windows-Kürzel, Zoom mit Strg, „Mikro stumm“ = Win+Alt+K"}
+              </span>
+              {#if settings.host_os !== appOs}
+                <span class="hint os-warning">
+                  Die App läuft gerade unter {OS_NAMES[appOs]}, das Makropad ist auf {OS_NAMES[settings.host_os]}
+                  eingestellt.
+                </span>
+              {/if}
+            </div>
+            <div class="segmented" role="group" aria-label="System">
+              <button class:on={settings.host_os === "windows"} onclick={() => change("host_os", "windows")}>Windows</button>
+              <button class:on={settings.host_os === "mac"} onclick={() => change("host_os", "mac")}>macOS</button>
+            </div>
+          </div>
+        {/if}
         {#if settings.buttons && settings.button_actions}
           <div class="row wrap">
             <div class="row-icon"><Icon name="ok" size={16} /></div>
@@ -469,7 +497,11 @@
               {/each}
             </div>
             <span class="hint grid-note">
-              „Mikro stumm“ sendet Win+Alt+K: Windows 11 schaltet damit das Mikrofon in Anrufen stumm (Teams &amp; Co.).
+              {#if settings.host_os === "mac"}
+                „Mikro stumm“ sendet Cmd+Umschalt+M: damit schaltet Teams das Mikrofon stumm.
+              {:else}
+                „Mikro stumm“ sendet Win+Alt+K: Windows 11 schaltet damit das Mikrofon in Anrufen stumm (Teams &amp; Co.).
+              {/if}
               Für andere Programme ein Makro mit deren Tastenkürzel anlegen und hier auswählen.
             </span>
           </div>
@@ -629,6 +661,9 @@
   }
   .row.wrap {
     flex-wrap: wrap;
+  }
+  .os-warning {
+    color: var(--orange);
   }
   .segmented {
     display: flex;

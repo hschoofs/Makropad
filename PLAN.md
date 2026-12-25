@@ -117,8 +117,8 @@ Funktionen:
 - Einstellungen des Geräts
 - Geräteinfo (Firmware, Speicher), Konsole mit den Protokollausgaben des Geräts
 - Sichern/Wiederherstellen der Konfiguration als Datei
-- Später: Profile pro Programm, Firmware-Update über die App, mehrere Makro-Seiten, Makro-Arten (Text, Programm starten),
-  Strg ↔ Cmd je nach System
+- Später: Profile pro Programm, Firmware-Update über die App, mehrere Makro-Seiten, Makro-Arten (Text, Programm starten)
+- ✅ Strg ↔ Cmd je nach System (Firmware 0.10.0, siehe „macOS“ unter „Später“)
 
 Sicherheit: keine Treiber, keine Adminrechte, kein Internet, keine Code-Injektion oder Speicherzugriffe auf andere
 Programme → für Anticheat-Systeme unauffällig. App ist unsigniert (SmartScreen / Gatekeeper-Warnung beim ersten Start).
@@ -129,10 +129,13 @@ Keine Passwörter in Text-Makros (unverschlüsselt auf dem Gerät).
 - Einstellungen: weiterhin NVS (`src/settings.cpp`)
 - Makros + GIF-Status: Datei `/makropad.json` auf dem FAT-Speicher; fehlt sie, gelten die eingebauten Standard-Makros
   ```json
-  {"macros": [{"name": "PC sperren", "symbol": "eye_close", "mods": 8, "key": 15}],
+  {"macros": [{"name": "PC sperren", "symbol": "eye_close", "mods": 8, "key": 15, "mac_mods": 9, "mac_key": 20}],
    "gifs": {"disabled": ["alt.gif"]}}
   ```
   Symbole als Namen (z. B. `audio`, `image`), das Gerät übersetzt sie in LVGL-Symbole.
+  `mac_mods`/`mac_key` (ab 0.10.0): Kürzel für macOS (Win-Bit = Cmd, Alt-Bit = Option); beide 0 = Windows-Kürzel
+  mit Strg ↔ Cmd getauscht. Fehlen sie (ältere Datei), nimmt das Gerät für die Kürzel der Standard-Makros deren
+  Mac-Kürzel, sonst automatisch.
 
 ### Protokoll (USB-Seriell, 115200, eine JSON-Nachricht pro Zeile)
 
@@ -238,7 +241,15 @@ ROM-Download-Modus; der meldet sich als anderes USB-Gerät (anderer COM-Port).
 
 ## Später
 
-- macOS-Unterstützung testen (Medientasten funktionieren bereits; Makro-Tastenkombis Strg → Cmd)
+- macOS-Unterstützung testen (Medientasten funktionieren bereits)
+- ✅ macOS (Firmware 0.10.0): Einstellung „System“ (Windows/macOS) im Gerätemenü (System) und in der App
+  (Bedienung, Hinweis, wenn die App auf dem anderen System läuft; Einstellung `host_os`: `windows`/`mac`).
+  Jedes Makro hat ein Windows- und ein Mac-Kürzel (App: „Automatisch“ = Strg ↔ Cmd getauscht, oder eigenes).
+  Mac-Standard: Mikrofon stumm Cmd+Umschalt+M (Teams), Bildschirmfoto Cmd+Umschalt+4, Sperren Ctrl+Cmd+Q,
+  Task-Manager → Cmd+Option+Esc (Sofort beenden), Explorer → Cmd+Option+Leertaste (Finder-Suche),
+  Desktop zeigen F11. Auf dem Mac: Zoom mit Cmd + Ziffernblock-Plus/-Minus bzw. Cmd+0, „Mikro stumm“
+  Cmd+Umschalt+M. Offen: am Mac testen (v. a. Zoom mit Ziffernblock-Tasten, F11, Scrollrichtung bei
+  „natürlichem Scrollen“).
 - Optional: Uhr (WLAN/NTP oder vom PC), Bluetooth, Gehäuse
 - Externe Switches: zusätzliche Tasten am Gerät anschließen, in der App mit Makros belegen.
   Ohne Löten frei: I2C-Stecker GPIO 38 (SDA) / 39 (SCL), UART-Stecker GPIO 43 (TX) / 44 (RX), je MX1.25 4-polig,

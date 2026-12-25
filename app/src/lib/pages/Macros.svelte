@@ -2,8 +2,8 @@
   import DevicePreview from "$lib/components/DevicePreview.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import KeyCombo from "$lib/components/KeyCombo.svelte";
-  import { device, errorText, type Macro } from "$lib/device.svelte";
-  import { MOD_CTRL, comboParts } from "$lib/hid";
+  import { device, errorText, type DeviceSettings, type Macro } from "$lib/device.svelte";
+  import { MOD_CTRL, comboParts, macCombo, swapCtrlCmd } from "$lib/hid";
   import { SYMBOLS } from "$lib/symbols";
   import { toasts } from "$lib/toast.svelte";
 
@@ -18,6 +18,7 @@
   let loading = $state(false);
   let saving = $state(false);
   let loaded = $state(false);
+  let hostMac = $state(false); // Geraet ist auf macOS eingestellt: Liste zeigt die Mac-Kuerzel
 
   const maxMacros = $derived(device.status.info?.macros_max ?? 8);
   const dirty = $derived(loaded && JSON.stringify(macros) !== savedJson);
@@ -27,6 +28,9 @@
     !current ? "" : current.name.trim() === "" ? "Bitte einen Namen eingeben." : nameBytes > NAME_MAX_BYTES ? "Der Name ist zu lang." : "",
   );
   const comboError = $derived(current && current.key === 0 && current.mods === 0 ? "Bitte eine Taste wählen." : "");
+  // Firmware ab 0.10.0 kennt Mac-Kuerzel
+  const hasMac = $derived(current?.mac_mods !== undefined);
+  const macAuto = $derived(!!current && !current.mac_mods && !current.mac_key);
   const invalid = $derived(
     macros.some(
       (m) => m.name.trim() === "" || new TextEncoder().encode(m.name).length > NAME_MAX_BYTES || (m.key === 0 && m.mods === 0),
@@ -50,6 +54,12 @@
       symbols = res.symbols;
       savedJson = JSON.stringify(res.macros);
       selected = Math.min(selected, macros.length - 1);
+      try {
+        const s = await device.request<{ settings: DeviceSettings }>("get_settings");
+        hostMac = s.settings.host_os === "mac";
+      } catch {
+        hostMac = false;
+      }
       loaded = true;
     } catch (e) {
       toasts.error(errorText(e));
@@ -95,8 +105,28 @@
     }
   }
 
+  // Mac-Kuerzel: automatisch (beides 0) oder eigenes, vorbelegt mit dem getauschten Windows-Kuerzel
+  function setMacAuto(auto: boolean) {
+    if (!current) return;
+    if (auto) {
+      current.mac_mods = 0;
+      current.mac_key = 0;
+    } else if (macAuto) {
+      current.mac_mods = swapCtrlCmd(current.mods);
+      current.mac_key = current.key;
+      if (!current.mac_mods && !current.mac_key) current.mac_key = 0x06;
+    }
+  }
+
+  function listCombo(m: Macro) {
+    if (!hostMac) return comboParts(m.mods, m.key).join(" + ");
+    const c = macCombo(m);
+    return comboParts(c.mods, c.key, true).join(" + ");
+  }
+
   function add() {
-    macros.push({ name: "Kopieren", symbol: "copy", mods: MOD_CTRL, key: 0x06 });
+    const mac = macros[0]?.mac_mods !== undefined ? { mac_mods: 0, mac_key: 0 } : {};
+    macros.push({ name: "Kopieren", symbol: "copy", mods: MOD_CTRL, key: 0x06, ...mac });
     origins.push(-1);
     selected = macros.length - 1;
   }
@@ -145,7 +175,7 @@
             <button class="list-item" class:active={i === selected} onclick={() => (selected = i)}>
               <span class="list-icon"><Icon name={m.symbol} size={18} /></span>
               <span class="list-name">{m.name || "Ohne Namen"}</span>
-              <span class="list-combo">{comboParts(m.mods, m.key).join(" + ")}</span>
+              <span class="list-combo">{listCombo(m)}</span>
             </button>
           {/each}
           <button class="list-add" onclick={add} disabled={macros.length >= maxMacros}>
@@ -187,10 +217,31 @@
           </div>
 
           <div class="field">
-            <span class="field-label">Tastenkombination</span>
+            <span class="field-label">{hasMac ? "Tastenkombination für Windows" : "Tastenkombination"}</span>
             <KeyCombo bind:mods={current.mods} bind:key={current.key} />
             {#if comboError}<span class="error">{comboError}</span>{/if}
           </div>
+
+          {#if hasMac}
+            <div class="field">
+              <div class="field-row">
+                <span class="field-label">Tastenkombination für macOS</span>
+                <div class="segmented" role="group" aria-label="Mac-Kürzel">
+                  <button class:on={macAuto} onclick={() => setMacAuto(true)}>Automatisch</button>
+                  <button class:on={!macAuto} onclick={() => setMacAuto(false)}>Eigenes Kürzel</button>
+                </div>
+              </div>
+              {#if macAuto}
+                {@const auto = macCombo(current)}
+                <p class="hint">
+                  Wie unter Windows, nur Strg und Cmd getauscht:
+                  <strong>{comboParts(auto.mods, auto.key, true).join(" + ") || "–"}</strong>
+                </p>
+              {:else}
+                <KeyCombo bind:mods={current.mac_mods!} bind:key={current.mac_key!} mac />
+              {/if}
+            </div>
+          {/if}
 
           <div class="field">
             <span class="field-label">Symbol</span>
@@ -354,6 +405,38 @@
   .field {
     display: flex;
     flex-direction: column;
+  }
+  .field-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .field-row .field-label {
+    margin: 0;
+  }
+  .segmented {
+    display: flex;
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    flex: none;
+  }
+  .segmented button {
+    height: 28px;
+    border: none;
+    background: transparent;
+    padding: 0 12px;
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .segmented button.on {
+    background: var(--panel-3);
+    color: var(--text);
   }
   .field-foot {
     display: flex;

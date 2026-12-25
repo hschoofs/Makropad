@@ -41,6 +41,7 @@ enum Item {
   KEY2_CLICK,
   KEY2_DOUBLE,
   KEY2_LONG,
+  HOST_OS,
   USB_DRIVE,
   DEVICE_INFO,
   ITEM_COUNT
@@ -59,7 +60,7 @@ const Item MODE_ITEMS[] = {SAVER_MOTIF, PET, PET_SWAP, PET_STATUS, BACKGROUND, S
 const Item LED_ITEMS[] = {LEDS, LED_COLOR, LED_DURATION, LED_AMBIENT, LED_IDLE};
 const Item INPUT_ITEMS[] = {BTN_CLICK, BTN_DOUBLE, BTN_LONG, SCROLL_DIRECTION};
 const Item KEY_ITEMS[] = {KEY1_CLICK, KEY1_DOUBLE, KEY1_LONG, KEY2_CLICK, KEY2_DOUBLE, KEY2_LONG};
-const Item SYSTEM_ITEMS[] = {USB_DRIVE, DEVICE_INFO};
+const Item SYSTEM_ITEMS[] = {HOST_OS, USB_DRIVE, DEVICE_INFO};
 #define GROUP(name, symbol, icon, items) {name, symbol, icon, items, sizeof(items) / sizeof(items[0])}
 const Group GROUPS[] = {
     GROUP("Display", LV_SYMBOL_IMAGE, "monitor", DISPLAY_ITEMS),
@@ -135,6 +136,7 @@ settings::Values values = {
     {},  // Knopf-Belegung: Standard in begin()
     0,   // Tiere nicht automatisch wechseln
     {},  // Tasten-Belegung: Standard in begin()
+    hid::Host::Windows,
 };
 Mode menuMode = Mode::Volume;
 bool unsaved = false;
@@ -376,6 +378,8 @@ void begin() {
   prefs.getString("pet", values.pet, sizeof(values.pet));
   if (values.pet[0] && !pets::validFolder(values.pet)) values.pet[0] = '\0';
   values.petSwapIndex = clampInt(prefs.getUChar("petswap", values.petSwapIndex), 0, PET_SWAP_COUNT - 1);
+  values.host = prefs.getUChar("hostos", 0) == 1 ? hid::Host::Mac : hid::Host::Windows;
+  hid::setHost(values.host);
   prefs.end();
 }
 
@@ -503,6 +507,7 @@ const char *name(int item) {
     case BTN_LONG:
     case KEY1_LONG:
     case KEY2_LONG: return "Lang drücken";
+    case HOST_OS: return "System";
     case USB_DRIVE: return "USB-Laufwerk";
     case DEVICE_INFO: return "Geräteinfo";
   }
@@ -535,6 +540,7 @@ const char *symbol(int item) {
     case KEY2_CLICK:
     case KEY2_DOUBLE:
     case KEY2_LONG: return buttons::symbol(buttonSlot(item));
+    case HOST_OS: return LV_SYMBOL_HOME;
     case USB_DRIVE: return LV_SYMBOL_USB;
     case DEVICE_INFO: return LV_SYMBOL_LIST;
   }
@@ -571,6 +577,7 @@ const char *icon(int item) {
     case KEY2_CLICK:
     case KEY2_DOUBLE:
     case KEY2_LONG: return buttons::icon(buttonSlot(item));  // Symbol der gewaehlten Aktion
+    case HOST_OS: return "desktop";
     case USB_DRIVE: return "usb";
     case DEVICE_INFO: return "info";
   }
@@ -582,7 +589,7 @@ bool isReadOnly(int item) {
 }
 
 bool isToggle(int item) {
-  return item == USB_DRIVE || item == SCROLL_DIRECTION || item == SAVER_MOTIF || item == SLEEP_DIM;
+  return item == USB_DRIVE || item == SCROLL_DIRECTION || item == SAVER_MOTIF || item == SLEEP_DIM || item == HOST_OS;
 }
 
 String valueText(int item) {
@@ -616,6 +623,7 @@ String valueText(int item) {
     case LED_AMBIENT: return AMBIENT_TEXTS[values.ambientIndex];
     case LED_IDLE: return IDLE_TEXTS[(int)values.ledIdle];
     case SCROLL_DIRECTION: return values.scrollReverse ? "Umgekehrt" : "Normal";
+    case HOST_OS: return values.host == hid::Host::Mac ? "macOS" : "Windows";
     case BTN_CLICK:
     case BTN_DOUBLE:
     case BTN_LONG:
@@ -747,9 +755,11 @@ String detailText(int item) {
     case KEY2_DOUBLE:
     case KEY2_LONG: {
       String text = isKey(item) ? String("Taste ") + (keyOf(item) + 1) : String("im Modus ") + modeInfo(menuMode).name;
-      if (buttonSlot(item) == buttons::MIC_MUTE) text += " (Win+Alt+K)";
+      if (buttonSlot(item) == buttons::MIC_MUTE) text = text + " (" + hid::micMuteText() + ")";
       return text;
     }
+    case HOST_OS:
+      return values.host == hid::Host::Mac ? "Mac-Kürzel, Cmd statt Strg" : "Kürzel für Windows";
     case USB_DRIVE: {
       if (applink::appConnected()) return "App verbunden";
       char text[48];
@@ -788,6 +798,12 @@ void toggle(int item) {
       break;
     case SLEEP_DIM:
       values.sleepDim = !values.sleepDim;
+      unsaved = true;
+      save();
+      break;
+    case HOST_OS:
+      values.host = values.host == hid::Host::Mac ? hid::Host::Windows : hid::Host::Mac;
+      hid::setHost(values.host);
       unsaved = true;
       save();
       break;
@@ -906,6 +922,7 @@ void save() {
   prefs.putUChar("petswap", values.petSwapIndex);
   prefs.putBytes("buttons", values.buttons, sizeof(values.buttons));
   prefs.putBytes("keys", values.keys, sizeof(values.keys));
+  prefs.putUChar("hostos", values.host == hid::Host::Mac ? 1 : 0);
   prefs.end();
   unsaved = false;
 }
@@ -921,6 +938,7 @@ void toJson(JsonObject out) {
   addOptions(out["sleep_options_s"].to<JsonArray>(), SLEEP_DELAYS_MS, SLEEP_COUNT);
   out["sleep_dim"] = values.sleepDim;
   out["scroll_reverse"] = values.scrollReverse;
+  out["host_os"] = values.host == hid::Host::Mac ? "mac" : "windows";
 
   JsonArray modeColors = out["mode_colors"].to<JsonArray>();
   for (int m = 0; m < MODE_COUNT; ++m) modeColors.add(values.modeColors[m]);
@@ -969,6 +987,10 @@ void fromJson(JsonObjectConst in) {
     values.sleepIndex = nearestIndex(SLEEP_DELAYS_MS, SLEEP_COUNT, in["sleep_s"].as<uint32_t>());
   }
   if (in["sleep_dim"].is<bool>()) values.sleepDim = in["sleep_dim"].as<bool>();
+  if (in["host_os"].is<const char *>()) {
+    values.host = strcmp(in["host_os"].as<const char *>(), "mac") == 0 ? hid::Host::Mac : hid::Host::Windows;
+    hid::setHost(values.host);
+  }
   if (in["scroll_reverse"].is<bool>()) {
     values.scrollReverse = in["scroll_reverse"].as<bool>();
   }
